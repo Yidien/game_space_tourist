@@ -21,27 +21,8 @@ function tone(ctx, startHz, endHz, dur, type = 'sine', vol = 0.15) {
   osc.stop(ctx.currentTime + dur + 0.01);
 }
 
-// Helper: noise burst
-function noise(ctx, dur, vol = 0.08) {
-  const bufferSize = ctx.sampleRate * dur;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-  }
-  const source = ctx.createBufferSource();
-  const gain = ctx.createGain();
-  source.buffer = buffer;
-  source.connect(gain);
-  gain.connect(ctx.destination);
-  gain.gain.setValueAtTime(vol, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-  source.start(ctx.currentTime);
-}
-
-// Helper: layered tone with filtered noise tail (reverb-like)
+// Helper: pure sine tone with lowpass fade
 function shimmer(ctx, hz, dur, vol = 0.1) {
-  // Main tone
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
@@ -49,36 +30,15 @@ function shimmer(ctx, hz, dur, vol = 0.1) {
   osc.frequency.setValueAtTime(hz, ctx.currentTime);
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(hz * 2, ctx.currentTime);
-  filter.frequency.exponentialRampToValueAtTime(hz * 0.5, ctx.currentTime + dur);
+  filter.frequency.exponentialRampToValueAtTime(hz * 0.3, ctx.currentTime + dur);
   gain.gain.setValueAtTime(0, ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + 0.05);
+  gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + 0.08);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
   osc.connect(filter);
   filter.connect(gain);
   gain.connect(ctx.destination);
   osc.start(ctx.currentTime);
   osc.stop(ctx.currentTime + dur + 0.01);
-
-  // Noise tail — filtered like reverb
-  const bufLen = ctx.sampleRate * dur;
-  const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < bufLen; i++) {
-    d[i] = (Math.random() * 2 - 1) * (1 - i / bufLen) * 0.3;
-  }
-  const src = ctx.createBufferSource();
-  const ng = ctx.createGain();
-  const nf = ctx.createBiquadFilter();
-  src.buffer = buf;
-  nf.type = 'bandpass';
-  nf.frequency.setValueAtTime(hz, ctx.currentTime);
-  nf.Q.setValueAtTime(2, ctx.currentTime);
-  ng.gain.setValueAtTime(vol * 0.15, ctx.currentTime);
-  ng.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-  src.connect(nf);
-  nf.connect(ng);
-  ng.connect(ctx.destination);
-  src.start(ctx.currentTime);
 }
 
 // === Entering orbit — warm low chord settling ===
@@ -127,12 +87,6 @@ AudioManager.register('ruin_complete', (ctx) => {
   setTimeout(() => tone(ctx, 554, 554, 0.15, 'sine', 0.10), 100);
   setTimeout(() => tone(ctx, 659, 659, 0.2, 'sine', 0.14), 200);
   setTimeout(() => tone(ctx, 880, 880, 0.3, 'triangle', 0.08), 300);
-});
-
-// === Gravity slingshot — doppler whoosh ===
-AudioManager.register('slingshot', (ctx) => {
-  tone(ctx, 300, 100, 0.4, 'sine', 0.08);
-  noise(ctx, 0.25, 0.03);
 });
 
 // === Generic UI click ===

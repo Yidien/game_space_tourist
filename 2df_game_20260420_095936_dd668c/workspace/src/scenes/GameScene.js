@@ -210,7 +210,7 @@ export default class GameScene extends Phaser.Scene {
   _createAmbient(ctx) {
     const master = ctx.createGain();
     const masterFilter = ctx.createBiquadFilter();
-    master.gain.setValueAtTime(0.18, ctx.currentTime);
+    master.gain.setValueAtTime(0.09, ctx.currentTime);
     masterFilter.type = 'lowpass';
     masterFilter.frequency.setValueAtTime(400, ctx.currentTime);
     master.connect(masterFilter);
