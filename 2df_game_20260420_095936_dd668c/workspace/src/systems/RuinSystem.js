@@ -21,9 +21,9 @@ export default class RuinSystem {
 
     // Interaction prompt
     this.promptText = scene.add.text(
-      scene.cameras.main.width / 2, scene.cameras.main.height - 40,
+      scene.cameras.main.width / 2, scene.cameras.main.height - 32,
       '',
-      { fontFamily: 'monospace', fontSize: '12px', color: '#ff8844' }
+      { fontFamily: 'monospace', fontSize: '13px', color: '#ff8844' }
     ).setOrigin(0.5).setScrollFactor(0).setDepth(100);
 
     // Scan overlay

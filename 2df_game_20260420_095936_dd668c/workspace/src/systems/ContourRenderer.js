@@ -1,4 +1,11 @@
-import { CONTOUR_COLOR, CONTOUR_ALPHA } from '../core/Constants.js';
+import { CONTOUR_COLOR, CONTOUR_ALPHA, WORLD_SIZE } from '../core/Constants.js';
+
+function wrapNear(coord, ref) {
+  const W = WORLD_SIZE;
+  let d = coord - ref;
+  d = ((d % W) + W) % W;
+  return d > W / 2 ? ref + d - W : ref + d;
+}
 
 /**
  * ContourRenderer — draws gravity contour rings only around the active body.
@@ -53,12 +60,12 @@ export default class ContourRenderer {
     const ship = this.physics.ship;
     if (!bodies || bodies.length === 0 || !ship) return;
 
-    // Determine which body to draw contours around
     let activeIndex = -1;
-    if (ship.orbiting >= 0) {
+    if (ship.orbiting >= 0 && !ship.inserting) {
+      // Orbiting: draw around the body we're orbiting
       activeIndex = ship.orbiting;
     } else {
-      // Find nearest body
+      // Free flight or inserting: always draw around nearest body
       let minDist = Infinity;
       for (let i = 0; i < bodies.length; i++) {
         const d = this.physics.getDistanceToBody(i);
@@ -69,17 +76,21 @@ export default class ContourRenderer {
     if (activeIndex < 0) return;
 
     const body = bodies[activeIndex];
+
+    // For star trails, draw contours at ring center (body position)
+    let bx = wrapNear(body.x, ship.x);
+    let by = wrapNear(body.y, ship.y);
+    // Star trail ring is centered at body position, no offset needed
+
     const isOrbiting = ship.orbiting === activeIndex;
 
-    // Draw rings for active body — matching its orbit radii
     if (body.orbitRadii) {
-      // Draw extra contour lines between orbit rings for a dense field look
       const minR = body.radius + 8;
       const maxR = (body.orbitRadii[body.orbitRadii.length - 1] || 80) + 40;
 
       for (let cr = minR; cr < maxR; cr += 8) {
         this.graphics.lineStyle(0.5, CONTOUR_COLOR, 0.12);
-        this.graphics.strokeCircle(body.x, body.y, cr);
+        this.graphics.strokeCircle(bx, by, cr);
       }
 
       for (let j = 0; j < body.orbitRadii.length; j++) {
@@ -87,57 +98,42 @@ export default class ContourRenderer {
         const isActive = isOrbiting && j === ship.orbitLevel;
 
         if (isActive) {
-          // Active orbit ring — bright solid ring with glow
           this.graphics.lineStyle(2, CONTOUR_COLOR, 0.85);
-          this.graphics.strokeCircle(body.x, body.y, r);
-
-          // Glow effect
+          this.graphics.strokeCircle(bx, by, r);
           this.graphics.lineStyle(4, CONTOUR_COLOR, 0.15);
-          this.graphics.strokeCircle(body.x, body.y, r);
+          this.graphics.strokeCircle(bx, by, r);
 
-          // Inner contour lines
           for (let k = 1; k <= 4; k++) {
             const innerR = r - k * 10;
             if (innerR > body.radius + 5) {
               this.graphics.lineStyle(1, CONTOUR_COLOR, 0.35 - k * 0.06);
-              this.graphics.strokeCircle(body.x, body.y, innerR);
+              this.graphics.strokeCircle(bx, by, innerR);
             }
           }
 
-          // Outer contour lines
           for (let k = 1; k <= 4; k++) {
             const outerR = r + k * 10;
             this.graphics.lineStyle(1, CONTOUR_COLOR, 0.35 - k * 0.06);
-            this.graphics.strokeCircle(body.x, body.y, outerR);
+            this.graphics.strokeCircle(bx, by, outerR);
           }
         } else {
-          // Inactive orbit ring — visible but dimmer
           this.graphics.lineStyle(1.2, CONTOUR_COLOR, 0.3);
-          this.graphics.strokeCircle(body.x, body.y, r);
+          this.graphics.strokeCircle(bx, by, r);
         }
       }
     }
 
-    // Gravity arrows around active body
-    this._drawArrows(body, (body.orbitRadii?.[0] || 30) + 5, 6);
-  }
-
-  _drawArrows(body, radius, count) {
-    const arrowLen = 8;
+    // Gravity arrows
+    const arrowRadius = (body.orbitRadii?.[0] || 30) + 5;
     this.graphics.lineStyle(0.8, CONTOUR_COLOR, CONTOUR_ALPHA * 0.35);
-
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      const ax = body.x + Math.cos(angle) * radius;
-      const ay = body.y + Math.sin(angle) * radius;
-      const dx = body.x - ax;
-      const dy = body.y - ay;
-      const dist = Math.sqrt(dx * dx + dy * dy);
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const ax = bx + Math.cos(angle) * arrowRadius;
+      const ay = by + Math.sin(angle) * arrowRadius;
+      const dnx = bx - ax, dny = by - ay;
+      const dist = Math.sqrt(dnx * dnx + dny * dny);
       if (dist < 1) continue;
-
-      const nx = dx / dist;
-      const ny = dy / dist;
-      this.graphics.lineBetween(ax, ay, ax + nx * arrowLen, ay + ny * arrowLen);
+      this.graphics.lineBetween(ax, ay, ax + (dnx / dist) * 8, ay + (dny / dist) * 8);
     }
   }
 }

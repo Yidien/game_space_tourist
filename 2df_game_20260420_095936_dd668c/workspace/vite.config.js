@@ -6,7 +6,8 @@ export default defineConfig({
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: false,
-    minify: false,
+    minify: 'terser',
+    target: 'esnext',
     rollupOptions: {
       output: {
         manualChunks: undefined,

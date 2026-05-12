@@ -6,11 +6,13 @@
   <title>轨道考古学家 — Orbit Archaeologist</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #0a0e1a; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+    html, body { background: #0a0e1a; width: 100%; height: 100%; overflow: hidden; }
+    #game-container { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
     canvas { display: block; }
   </style>
 </head>
 <body>
+  <div id="game-container"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

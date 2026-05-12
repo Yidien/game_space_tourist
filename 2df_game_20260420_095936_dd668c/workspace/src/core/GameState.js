@@ -1,4 +1,5 @@
 import EventBus from './EventBus.js';
+import { INITIAL_CREDITS } from './Constants.js';
 
 /**
  * GameState — centralised state store.
@@ -15,8 +16,54 @@ const GameState = {
   currentRegion: 0,
   discoveredRuins: 0,
   totalRuins: 0,
-  orbitTargetIndex: -1,   // Currently selected orbit target (-1 = none)
-  orbitingBodyIndex: -1,  // Body the ship is currently orbiting
+  orbitTargetIndex: -1,
+  orbitingBodyIndex: -1,
+
+  // 经济与升级
+  credits: 0,
+  upgrades: {
+    engine: 0,     // 引擎等级（速度上限提升）
+    fuel: 0,       // 油箱等级（燃料容量提升）
+    cargo: 0,      // 货仓等级（遗迹扫描奖励提升）
+    emergStop: 0,  // 急停能力（0=未解锁，1=已解锁）
+  },
+
+  // 改装件系统
+  equippedRetrofit: null,              // 当前装备的改装件 ID (null / 'probe' / 'wormhole' / 'cargo')
+  retrofitUnlocked: { probe: false, wormhole: false, cargo: false },
+
+  // 订单系统
+  activeOrder: null,                   // 当前激活的订单
+  completedOrders: 0,                  // 已完成订单数
+
+  // 虫洞空间
+  inWormholeSpace: false,              // 是否在虫洞空间中
+  lastDockedStation: null,             // 上次停靠的空间站
+
+  addCredits(amount) {
+    this.credits += amount;
+    EventBus.emit('credits:changed', this.credits);
+  },
+
+  buyUpgrade(type) {
+    if (this.upgrades[type] === undefined) return false;
+    const cost = this.getUpgradeCost(type);
+    if (this.credits < cost) return false;
+    this.credits -= cost;
+    this.upgrades[type] += 1;
+    EventBus.emit('upgrade:bought', { type, level: this.upgrades[type] });
+    return true;
+  },
+
+  getUpgradeCost(type) {
+    const level = this.upgrades[type] || 0;
+    const base = { engine: 50, fuel: 40, cargo: 60, emergStop: 100 };
+    return (base[type] || 50) * (level + 1);
+  },
+
+  getUpgradeMaxLevel(type) {
+    return type === 'emergStop' ? 1 : 3;
+  },
 
   incrementScore(points) {
     this.score += points;
@@ -61,6 +108,14 @@ const GameState = {
     this.discoveredRuins = 0;
     this.orbitTargetIndex = -1;
     this.orbitingBodyIndex = -1;
+    this.credits = INITIAL_CREDITS;
+    this.upgrades = { engine: 0, fuel: 0, cargo: 0, emergStop: 0 };
+    this.equippedRetrofit = null;
+    this.retrofitUnlocked = { probe: false, wormhole: false, cargo: false };
+    this.activeOrder = null;
+    this.completedOrders = 0;
+    this.inWormholeSpace = false;
+    this.lastDockedStation = null;
     EventBus.emit('state:reset');
   },
 
@@ -73,6 +128,14 @@ const GameState = {
       discoveredRuins: this.discoveredRuins,
       orbitTargetIndex: this.orbitTargetIndex,
       orbitingBodyIndex: this.orbitingBodyIndex,
+      credits: this.credits,
+      upgrades: { ...this.upgrades },
+      equippedRetrofit: this.equippedRetrofit,
+      retrofitUnlocked: { ...this.retrofitUnlocked },
+      activeOrder: this.activeOrder,
+      completedOrders: this.completedOrders,
+      inWormholeSpace: this.inWormholeSpace,
+      lastDockedStation: this.lastDockedStation,
     };
   },
 };

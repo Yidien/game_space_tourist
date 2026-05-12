@@ -22,9 +22,9 @@ export default class AnomalySignal {
     this.signalBar.setScrollFactor(0);
     this.signalBar.setDepth(98);
 
-    this.signalLabel = scene.add.text(10, 0, '', {
+    this.signalLabel = scene.add.text(14, 0, '', {
       fontFamily: 'monospace',
-      fontSize: '13px',
+      fontSize: '12px',
       color: '#ff8844',
     });
     this.signalLabel.setScrollFactor(0);
@@ -95,10 +95,10 @@ export default class AnomalySignal {
     this.signalGraphics.fillCircle(ship.x, ship.y, 12);
 
     // Signal bar — below fuel
-    const barX = 10;
-    const barY = 70;
+    const barX = 14;
+    const barY = 84;
     const barW = 80;
-    const barH = 5;
+    const barH = 4;
 
     // Background with border
     this.signalBar.fillStyle(0x1a0a00, 0.9);

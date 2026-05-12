@@ -4,8 +4,11 @@
  */
 
 // Canvas
-export const CANVAS_WIDTH = 800;
-export const CANVAS_HEIGHT = 600;
+export const CANVAS_WIDTH = 1080;
+export const CANVAS_HEIGHT = 800;
+
+// World size (for wrapping)
+export const WORLD_SIZE = 3000;
 
 // Physics (default: no gravity — override for platformers)
 export const PHYSICS_GRAVITY = 0;
@@ -37,7 +40,12 @@ export const BODY_TYPES = {
   PLANET: 'planet',
   MOON: 'moon',
   ASTEROID: 'asteroid',
+  METEOR: 'meteor',
   RUIN: 'ruin',
+  SPACE_STATION: 'space_station',
+  STAR_GATE: 'star_gate',
+  STAR_TRAIL: 'star_trail',
+  SIGNAL_SOURCE: 'signal_source',
 };
 
 // Body masses
@@ -45,14 +53,20 @@ export const MASS_STAR = 500;
 export const MASS_PLANET = 100;
 export const MASS_MOON = 20;
 export const MASS_ASTEROID = 5;
+export const MASS_METEOR = 3;          // 陨石质量小，受引力影响明显
 export const MASS_RUIN = 50;
+export const MASS_SPACE_STATION = 80;  // 空间站
+export const MASS_STAR_GATE = 0;
 
 // Body colors
 export const COLOR_STAR = 0xffcc33;
 export const COLOR_PLANET = 0x3388ff;
 export const COLOR_MOON = 0x888899;
 export const COLOR_ASTEROID = 0x666655;
+export const COLOR_METEOR = 0xcc8844;
 export const COLOR_RUIN = 0xff8844;
+export const COLOR_SPACE_STATION = 0x00ccaa;
+export const COLOR_STAR_GATE = 0xaa44ff;
 
 // Ship
 export const COLOR_SHIP = 0x00ffaa;
@@ -76,3 +90,39 @@ export const CAMERA_FOLLOW_LERP = 0.08;
 // Input keys
 export const KEY_ORBIT_NEXT = 'TAB';
 export const KEY_ORBIT_PREV = 'SHIFT';
+
+// Scene keys (new)
+export const SCENE_WORMHOLE = 'WormholeSpaceScene';
+
+// Economy
+export const INITIAL_CREDITS = 100;
+export const RETROFIT_COST = 30;
+export const RETROFIT_TYPES = { PROBE: 'probe', WORMHOLE: 'wormhole', CARGO: 'cargo' };
+
+// Signal source (probe)
+export const SIGNAL_SOURCE_COUNT = 3;
+export const SIGNAL_SOURCE_REFRESH = 60;
+export const SIGNAL_SCAN_TIME = 3;
+export const SIGNAL_REWARD = 25;
+
+// Wormhole
+export const WORMHOLE_LIFETIME_MIN = 30;
+export const WORMHOLE_LIFETIME_MAX = 90;
+export const WORMHOLE_DETECT_RANGE = 150;
+export const WORMHOLE_ENTER_RANGE = 30;
+export const WORMHOLE_SPACE_RADIUS = 800;
+export const WORMHOLE_SHRINK_RATE_MIN = 2;
+export const WORMHOLE_SHRINK_RATE_MAX = 8;
+export const WORMHOLE_TREASURE_COUNT = 5;
+export const WORMHOLE_TREASURE_REWARD = 40;
+export const WORMHOLE_TREASURE_SEARCH_TIME = 3;
+
+// Cargo
+export const CARGO_SPEED_PENALTY_LIGHT = 0.85;
+export const CARGO_SPEED_PENALTY_HEAVY = 0.6;
+export const CARGO_BONUS_BASE = 50;
+export const CARGO_TIME_BONUS_THRESHOLD = 60;
+export const CARGO_TIME_BONUS_EXTRA = 30;
+
+// Tab hint
+export const TAB_HINT_DURATION = 5;

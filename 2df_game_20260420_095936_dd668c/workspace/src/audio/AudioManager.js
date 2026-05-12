@@ -89,6 +89,32 @@ const AudioManager = {
   get context() {
     return _ctx;
   },
+
+  /**
+   * 设置环境音量（带平滑过渡）
+   * @param {number} target 0.0 ~ 1.0 目标音量
+   * @param {number} duration 过渡时间（秒）
+   */
+  setAmbientVolume(target, duration = 0.8) {
+    if (!_ctx) return;
+    const gain = (_ambientNodes && _ambientNodes.masterGain) || this._sceneAmbientMaster;
+    if (!gain) return;
+    try {
+      gain.gain.cancelScheduledValues(_ctx.currentTime);
+      gain.gain.setValueAtTime(gain.gain.value, _ctx.currentTime);
+      if (target <= 0.001) {
+        // 精确归零：linearRamp 可以到达 0，setTargetAtTime 只能趋近
+        gain.gain.linearRampToValueAtTime(0, _ctx.currentTime + duration);
+      } else {
+        gain.gain.setTargetAtTime(target, _ctx.currentTime, duration * 0.3);
+      }
+    } catch (e) {}
+  },
+
+  /** 存储场景级环境音 master gain（由 GameScene 设置） */
+  setSceneAmbientMaster(gainNode) {
+    this._sceneAmbientMaster = gainNode;
+  },
 };
 
 export default AudioManager;
