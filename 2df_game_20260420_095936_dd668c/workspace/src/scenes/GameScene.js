@@ -201,8 +201,8 @@ export default class GameScene extends Phaser.Scene {
       { fontFamily: 'monospace', fontSize: '16px', color: '#ffcc33' }
     ).setOrigin(0.5).setScrollFactor(0).setDepth(100).setAlpha(0);
 
-    // 货物动画专用图层
-    this._cargoGfx = this.add.graphics().setDepth(99);
+    // 货物动画专用图层（屏幕坐标）
+    this._cargoGfx = this.add.graphics().setScrollFactor(0).setDepth(99);
 
     this.ruinCounter = this.add.text(
       this.cameras.main.width - 14, 10, '',
@@ -687,9 +687,6 @@ export default class GameScene extends Phaser.Scene {
       AudioManager.play('ruin_scan');
       this._lastScanSound = time;
     }
-
-    // 卸货运画
-    this._updateDelivery(delta / 1000);
 
     // Camera
     this._updateCamera();
