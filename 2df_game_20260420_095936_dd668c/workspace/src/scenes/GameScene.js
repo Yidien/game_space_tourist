@@ -679,6 +679,9 @@ export default class GameScene extends Phaser.Scene {
       this._lastScanSound = time;
     }
 
+    // 卸货运画
+    this._updateDelivery(delta / 1000);
+
     // Camera
     this._updateCamera();
 
@@ -719,6 +722,41 @@ export default class GameScene extends Phaser.Scene {
       this._orderHudText.setAlpha(1);
     } else {
       this._orderHudText.setAlpha(0);
+    }
+  }
+
+  /**
+   * 卸货运画：飞船平滑滑向目标星球中心，完成后交付
+   */
+  _updateDelivery(dt) {
+    const ds = this._deliveryState;
+    if (!ds || ds.done) return;
+    ds.elapsed += dt;
+    const ship = this.physics_engine.ship;
+    const body = this.physics_engine.bodies[ds.bodyIdx];
+    if (!body) { this._deliveryState = null; return; }
+
+    const t = Math.min(ds.elapsed / ds.duration, 1.0);
+    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    ship.x = ship.x + (body.x - ship.x) * ease * 0.08;
+    ship.y = ship.y + (body.y - ship.y) * ease * 0.08;
+    ship.vx *= 0.9;
+    ship.vy *= 0.9;
+
+    if (t >= 1.0) {
+      ship.x = body.x;
+      ship.y = body.y;
+      ship.vx = 0;
+      ship.vy = 0;
+      ds.done = true;
+      const result = this.cargoOrderSystem.checkDelivery(GameState.currentRegion, body.id);
+      if (result) {
+        this._showNotification(`运输完成！+${result.reward}金币`);
+      }
+      this._deliveryState = null;
+      ship.orbiting = -1;
+      ship.inserting = false;
+      ship.vy = 50;
     }
   }
 
