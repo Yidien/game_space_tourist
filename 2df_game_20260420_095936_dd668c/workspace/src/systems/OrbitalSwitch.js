@@ -235,11 +235,34 @@ export default class OrbitalSwitch {
       this.physics.launch();
       EventBus.emit('ship:launched');
     } else if (this._signalLockIndex >= 0) {
-      // 已锁定信号源 → 解锁释放
-      this._signalLockIndex = -1;
-      ship.vx = 0;
-      ship.vy = 50;
-      EventBus.emit('ship:launched');
+      // 已锁定信号源 → 自动滑向中心
+      const src = this._signalSourceSystem.signalSources[this._signalLockIndex];
+      if (src) {
+        const dx = src.x - ship.x;
+        const dy = src.y - ship.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0.5) {
+          // 平滑移动到中心
+          const speed = Math.min(dist * 3, 80);
+          ship.vx = (dx / dist) * speed;
+          ship.vy = (dy / dist) * speed;
+          ship.x += ship.vx * dt;
+          ship.y += ship.vy * dt;
+        } else {
+          ship.x = src.x;
+          ship.y = src.y;
+          ship.vx = 0;
+          ship.vy = 0;
+        }
+      }
+      // 信号源扫描完成 → 自动解锁
+      if (this._signalLockIndex >= 0 && this._signalSourceSystem.signalSources[this._signalLockIndex]
+        && this._signalSourceSystem.signalSources[this._signalLockIndex].scanned) {
+        this._signalLockIndex = -1;
+        ship.vx = 0;
+        ship.vy = 50;
+        EventBus.emit('ship:launched');
+      }
     } else {
       // 未锁定 → 检查附近是否有信号源可锁定
       if (this._signalSourceSystem && this._signalSourceSystem._initialized) {
@@ -248,7 +271,7 @@ export default class OrbitalSwitch {
           if (!src[i].active || src[i].scanned) continue;
           const dx = src[i].x - ship.x;
           const dy = src[i].y - ship.y;
-          if (dx * dx + dy * dy < 40 * 40) {
+          if (dx * dx + dy * dy < 60 * 60) {
             this._signalLockIndex = i;
             ship.vx = 0;
             ship.vy = 0;
