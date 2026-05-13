@@ -820,6 +820,17 @@ export default class GameScene extends Phaser.Scene {
       // 重新创建新系统
       this.signalSourceSystem = new SignalSourceSystem(this, this.physics_engine);
       this.wormholeSystem = new WormholeSystem(this, this.physics_engine);
+
+      // 重新连接信号源系统
+      this.orbitalSwitch._signalSourceSystem = this.signalSourceSystem;
+      this.probeSystem.setSignalSourceSystem(this.signalSourceSystem);
+      this.directionArrows.setSignalSourceSystem(this.signalSourceSystem);
+      this.directionArrows.setWormholeSystem(this.wormholeSystem);
+
+      // 跳转后主动初始化信号源（region:changed 在 _loadRegion 中已触发，此时系统还未创建）
+      if (GameState.equippedRetrofit === 'probe') {
+        this.signalSourceSystem._initSources();
+      }
       this.directionArrows.setSignalSourceSystem(this.signalSourceSystem);
       this.directionArrows.setWormholeSystem(this.wormholeSystem);
 
