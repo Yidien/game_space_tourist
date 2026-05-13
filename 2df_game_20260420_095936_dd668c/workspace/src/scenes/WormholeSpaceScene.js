@@ -85,7 +85,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._collecting = false;
     this._collectProgress = 0;
     this._collectTargetIndex = -1;
-    this._rewardDisplaying = false; // 显示金币通知时阻止 _drawInteractPrompt 覆盖
+    this._rewardDisplaying = false; // 显示金币通知时由 _drawInteractPrompt 绘制
+    this._rewardAmount = 0;
 
     // Prompt texts
     this._enterPrompt = this.add.text(
@@ -449,22 +450,11 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // Show reward notification — 用 _interactPrompt 显示（已知可用）
-      if (this._interactPrompt) {
-        this._rewardDisplaying = true;
-        this._interactPrompt.setY(CANVAS_HEIGHT / 2 - 120);
-        this._interactPrompt.setFontSize('22px');
-        this._interactPrompt.setText(`+${reward} 金币!`);
-        this._interactPrompt.setColor('#ffcc33');
-        this._interactPrompt.setAlpha(1);
-      }
+      // Show reward notification — 每帧由 _drawInteractPrompt 绘制（与"采集中..."相同流程）
+      this._rewardAmount = reward;
+      this._rewardDisplaying = true;
       this.time.delayedCall(2000, () => {
         this._rewardDisplaying = false;
-        if (this._interactPrompt) {
-          this._interactPrompt.setAlpha(0);
-          this._interactPrompt.setFontSize('16px');
-          this._interactPrompt.setY(CANVAS_HEIGHT / 2 - 60);
-        }
       });
     } catch (e) {
       this._collecting = false;
@@ -774,8 +764,13 @@ export default class WormholeSpaceScene extends Phaser.Scene {
    * Draw interact prompt (F for treasure/exit).
    */
   _drawInteractPrompt() {
-    // 正在显示金币通知时，不覆盖文字
-    if (this._rewardDisplaying) return;
+    // 金币奖励显示 — 复用 _interactPrompt（与"采集中..."完全相同的流程）
+    if (this._rewardDisplaying) {
+      this._interactPrompt.setText(`+${this._rewardAmount} 金币!`);
+      this._interactPrompt.setColor('#ffcc33');
+      this._interactPrompt.setAlpha(1);
+      return;
+    }
 
     // Check exit proximity
     const edx = this.exitWormhole.x - this.ship.x;
