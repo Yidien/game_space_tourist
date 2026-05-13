@@ -177,9 +177,9 @@ export default class SpaceStationSystem {
     try {
       const equipped = GameState.equippedRetrofit;
       if (equipped === 'cargo' && GameState.activeOrder) {
-        this.scene._showNotification('TAB 导航目的星球', 5, 220, '20px');
+        this.scene._showNotification('TAB 导航目的星球', 10, 220, '22px');
       } else if (equipped === 'probe' || equipped === 'wormhole') {
-        this.scene._showNotification('E 释放探测器', 5, 220, '20px');
+        this.scene._showNotification('E 释放探测器', 10, 220, '22px');
       }
     } catch (e) {}
   }
