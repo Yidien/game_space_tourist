@@ -787,10 +787,6 @@ export default class GameScene extends Phaser.Scene {
         this._showNotification(`运输完成！+${result.reward}金币`);
       }
       this._deliveryState = null;
-      // 解除入轨，弹出发射
-      ship.orbiting = -1;
-      ship.inserting = false;
-      ship.vy = 50;
     }
   }
 

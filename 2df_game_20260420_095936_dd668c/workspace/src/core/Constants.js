@@ -118,8 +118,8 @@ export const WORMHOLE_TREASURE_REWARD = 40;
 export const WORMHOLE_TREASURE_SEARCH_TIME = 3;
 
 // Cargo
-export const CARGO_SPEED_PENALTY_LIGHT = 0.85;
-export const CARGO_SPEED_PENALTY_HEAVY = 0.6;
+export const CARGO_SPEED_PENALTY_LIGHT = 0.4;
+export const CARGO_SPEED_PENALTY_HEAVY = 0.25;
 export const CARGO_BONUS_BASE = 50;
 export const CARGO_TIME_BONUS_THRESHOLD = 60;
 export const CARGO_TIME_BONUS_EXTRA = 30;
