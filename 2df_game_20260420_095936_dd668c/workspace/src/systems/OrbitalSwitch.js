@@ -577,7 +577,8 @@ export default class OrbitalSwitch {
 
       // Skip circle for star gate/trail — they have custom shapes below
       const isCustomShape = body.type === BODY_TYPES.STAR_GATE || body.type === BODY_TYPES.STAR_TRAIL
-        || body.type === BODY_TYPES.SPACE_STATION || body.type === BODY_TYPES.METEOR;
+        || body.type === BODY_TYPES.SPACE_STATION || body.type === BODY_TYPES.METEOR
+        || body.type === BODY_TYPES.SIGNAL_SOURCE;
 
       if (!isCustomShape) {
         // Body fill
