@@ -85,6 +85,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._collecting = false;
     this._collectProgress = 0;
     this._collectTargetIndex = -1;
+    this._rewardDisplaying = false; // 显示金币通知时阻止 _drawInteractPrompt 覆盖
 
     // Prompt texts
     this._enterPrompt = this.add.text(
@@ -450,6 +451,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
 
       // Show reward notification — 用 _interactPrompt 显示（已知可用）
       if (this._interactPrompt) {
+        this._rewardDisplaying = true;
         this._interactPrompt.setY(CANVAS_HEIGHT / 2 - 120);
         this._interactPrompt.setFontSize('22px');
         this._interactPrompt.setText(`+${reward} 金币!`);
@@ -457,6 +459,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
         this._interactPrompt.setAlpha(1);
       }
       this.time.delayedCall(2000, () => {
+        this._rewardDisplaying = false;
         if (this._interactPrompt) {
           this._interactPrompt.setAlpha(0);
           this._interactPrompt.setFontSize('16px');
@@ -771,6 +774,9 @@ export default class WormholeSpaceScene extends Phaser.Scene {
    * Draw interact prompt (F for treasure/exit).
    */
   _drawInteractPrompt() {
+    // 正在显示金币通知时，不覆盖文字
+    if (this._rewardDisplaying) return;
+
     // Check exit proximity
     const edx = this.exitWormhole.x - this.ship.x;
     const edy = this.exitWormhole.y - this.ship.y;
