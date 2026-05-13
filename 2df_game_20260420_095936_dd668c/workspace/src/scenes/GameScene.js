@@ -109,6 +109,7 @@ export default class GameScene extends Phaser.Scene {
     // 连接方向箭头与信号源/虫洞系统
     this.directionArrows.setSignalSourceSystem(this.signalSourceSystem);
     this.directionArrows.setWormholeSystem(this.wormholeSystem);
+    this.directionArrows.setCargoOrderSystem(this.cargoOrderSystem);
 
     // 探测器连接信号源系统（用于画探针上的方向箭头）
     this.probeSystem.setSignalSourceSystem(this.signalSourceSystem);

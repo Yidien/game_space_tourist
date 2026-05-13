@@ -57,6 +57,13 @@ export default class DirectionArrows {
     this._wormholeSystem = sys;
   }
 
+  /**
+   * 设置货运订单系统引用
+   */
+  setCargoOrderSystem(sys) {
+    this._cargoOrderSystem = sys;
+  }
+
   update(dt) {
     // TAB 箭头（原有逻辑）
     const isTabDown = this.keyTab.isDown;
@@ -67,6 +74,7 @@ export default class DirectionArrows {
 
     this.graphics.clear();
     for (const l of this._labels) { if (l) l.setAlpha(0); }
+    if (this._cargoLabel) this._cargoLabel.setAlpha(0);
 
     if (this.alpha >= 0.01) {
       this._drawArrows();
@@ -218,6 +226,108 @@ export default class DirectionArrows {
       label.setAlpha(a * 0.8);
 
       labelIdx++;
+    }
+
+    // === 货运订单目的地箭头 ===
+    if (GameState.equippedRetrofit === 'cargo' && GameState.activeOrder) {
+      const order = GameState.activeOrder;
+      let targetX, targetY, targetName, targetColor;
+
+      if (order.crossRegion) {
+        // 跨星域 → 指向星轨（星轨会送你过去）
+        const trailBody = this.physics.bodies.find(b => b.type === BODY_TYPES.STAR_TRAIL);
+        if (trailBody) {
+          targetX = trailBody.x;
+          targetY = trailBody.y;
+          targetName = `→ 星轨(前往${order.targetName})`;
+          targetColor = 0xcc8844;
+        }
+      } else {
+        // 同星域 → 指向目标天体
+        const destBody = this.physics.bodies.find(b => b.id === order.targetBodyId);
+        if (destBody) {
+          targetX = destBody.x;
+          targetY = destBody.y;
+          targetName = `📦 ${order.targetName}`;
+          targetColor = 0x00ccaa;
+        }
+      }
+
+      if (targetX !== undefined) {
+        const dx = wrapDelta(targetX - sx);
+        const dy = wrapDelta(targetY - sy);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        const halfViewW2 = cam.width / (2 * cam.zoom) + 30;
+        const halfViewH2 = cam.height / (2 * cam.zoom) + 30;
+        const onScreen2 = Math.abs(dx) < halfViewW2 && Math.abs(dy) < halfViewH2;
+
+        if (onScreen2) {
+          // 屏幕内 — 目标位置上方标签
+          const scrX = cam.width / 2 + dx * cam.zoom;
+          const scrY = cam.height / 2 + dy * cam.zoom;
+          if (!this._cargoLabel) {
+            this._cargoLabel = this.scene.add.text(0, 0, '', {
+              fontFamily: 'monospace', fontSize: '13px', color: '#00ccaa',
+            }).setScrollFactor(0).setDepth(151);
+          }
+          this._cargoLabel.setText(targetName);
+          this._cargoLabel.setOrigin(0.5, 1);
+          this._cargoLabel.setColor('#' + targetColor.toString(16).padStart(6, '0'));
+          this._cargoLabel.setX(Math.max(30, Math.min(sw - 30, scrX)));
+          this._cargoLabel.setY(Math.max(20, Math.min(sh - 10, scrY - 20)));
+          this._cargoLabel.setAlpha(a * 0.8);
+        } else if (dist > 100) {
+          // 屏幕外 — 边缘箭头
+          const angle2 = Math.atan2(dy, dx);
+          const cos2 = Math.cos(angle2);
+          const sin2 = Math.sin(angle2);
+          const halfW2 = sw / 2 - margin;
+          const halfH2 = sh / 2 - margin;
+          let ax2, ay2;
+          if (Math.abs(cos2) * halfH2 > Math.abs(sin2) * halfW2) {
+            ax2 = cos2 > 0 ? sw - margin : margin;
+            ay2 = sh / 2 + sin2 * halfW2 / Math.abs(cos2);
+          } else {
+            ax2 = sw / 2 + cos2 * halfH2 / Math.abs(sin2);
+            ay2 = sin2 > 0 ? sh - margin : margin;
+          }
+          ax2 = Math.max(margin, Math.min(sw - margin, ax2));
+          ay2 = Math.max(margin, Math.min(sh - margin, ay2));
+
+          const ha2 = Math.atan2(sin2, cos2);
+          const s2 = 9;
+          this.graphics.lineStyle(1.5, targetColor, a * 0.8);
+          this.graphics.lineBetween(
+            ax2 + Math.cos(ha2 + 2.4) * s2, ay2 + Math.sin(ha2 + 2.4) * s2,
+            ax2 + cos2 * s2, ay2 + sin2 * s2
+          );
+          this.graphics.lineBetween(
+            ax2 + Math.cos(ha2 - 2.4) * s2, ay2 + Math.sin(ha2 - 2.4) * s2,
+            ax2 + cos2 * s2, ay2 + sin2 * s2
+          );
+
+          const tailX2 = ax2 - cos2 * 20;
+          const tailY2 = ay2 - sin2 * 20;
+          this.graphics.lineStyle(0.8, targetColor, a * 0.3);
+          this.graphics.lineBetween(ax2 - cos2 * 6, ay2 - sin2 * 6, tailX2, tailY2);
+
+          if (!this._cargoLabel) {
+            this._cargoLabel = this.scene.add.text(0, 0, '', {
+              fontFamily: 'monospace', fontSize: '13px', color: '#00ccaa',
+            }).setScrollFactor(0).setDepth(151);
+          }
+          const distShow2 = dist >= 1000 ? (dist / 1000).toFixed(1) + 'k' : Math.round(dist);
+          this._cargoLabel.setText(`${targetName} ${distShow2}`);
+          this._cargoLabel.setColor('#' + targetColor.toString(16).padStart(6, '0'));
+          this._cargoLabel.setX(tailX2);
+          this._cargoLabel.setY(tailY2 - 7);
+          if (tailX2 < 90) this._cargoLabel.setOrigin(0, 0.5);
+          else if (tailX2 > sw - 90) this._cargoLabel.setOrigin(1, 0.5);
+          else this._cargoLabel.setOrigin(0.5, 0.5);
+          this._cargoLabel.setAlpha(a * 0.8);
+        }
+      }
     }
   }
 
