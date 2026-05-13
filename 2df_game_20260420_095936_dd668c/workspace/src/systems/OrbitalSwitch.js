@@ -24,6 +24,8 @@ export default class OrbitalSwitch {
     this.physics = physics;
     this.selectedIndex = 0;
     this._cargoOrderSystem = null;
+    this._signalSourceSystem = null;
+    this._signalLockIndex = -1; // 锁定的信号源索引，-1=未锁定
 
     // Fuel system
     this.fuel = 1.0;
@@ -225,7 +227,6 @@ export default class OrbitalSwitch {
           EventBus.emit('ship:launched');
           return;
         }
-        // 空间站：触发入轨语音（停靠动画由 GravityPhysics 处理）
         if (body && body.type === BODY_TYPES.SPACE_STATION) {
           EventBus.emit('station:entering');
           return;
@@ -233,20 +234,47 @@ export default class OrbitalSwitch {
       }
       this.physics.launch();
       EventBus.emit('ship:launched');
-    } else if (this.selectedIndex >= 0) {
-      const body = this.physics.bodies[this.selectedIndex];
-      this.physics.startOrbit(this.selectedIndex);
-      GameState.setOrbitingBody(this.selectedIndex);
-      if (body.type === BODY_TYPES.STAR_TRAIL) {
-        EventBus.emit('trail:entered');
-        EventBus.emit('docking:mute');
-      } else if (body.type === BODY_TYPES.STAR_GATE) {
-        EventBus.emit('gate:entered');
-        EventBus.emit('docking:mute');
-      } else if (body.type === BODY_TYPES.SPACE_STATION) {
-        EventBus.emit('station:entering');
-      } else {
-        EventBus.emit('ship:orbitStart', this.selectedIndex);
+    } else if (this._signalLockIndex >= 0) {
+      // 已锁定信号源 → 解锁释放
+      this._signalLockIndex = -1;
+      ship.vx = 0;
+      ship.vy = 50;
+      EventBus.emit('ship:launched');
+    } else {
+      // 未锁定 → 检查附近是否有信号源可锁定
+      if (this._signalSourceSystem && this._signalSourceSystem._initialized) {
+        const src = this._signalSourceSystem.signalSources;
+        for (let i = 0; i < src.length; i++) {
+          if (!src[i].active || src[i].scanned) continue;
+          const dx = src[i].x - ship.x;
+          const dy = src[i].y - ship.y;
+          if (dx * dx + dy * dy < 40 * 40) {
+            this._signalLockIndex = i;
+            ship.vx = 0;
+            ship.vy = 0;
+            ship.x = src[i].x;
+            ship.y = src[i].y;
+            EventBus.emit('signal:locked', { index: i });
+            return;
+          }
+        }
+      }
+      // 无信号源 → 正常入轨
+      if (this.selectedIndex >= 0) {
+        const body = this.physics.bodies[this.selectedIndex];
+        this.physics.startOrbit(this.selectedIndex);
+        GameState.setOrbitingBody(this.selectedIndex);
+        if (body.type === BODY_TYPES.STAR_TRAIL) {
+          EventBus.emit('trail:entered');
+          EventBus.emit('docking:mute');
+        } else if (body.type === BODY_TYPES.STAR_GATE) {
+          EventBus.emit('gate:entered');
+          EventBus.emit('docking:mute');
+        } else if (body.type === BODY_TYPES.SPACE_STATION) {
+          EventBus.emit('station:entering');
+        } else {
+          EventBus.emit('ship:orbitStart', this.selectedIndex);
+        }
       }
     }
   }
@@ -279,6 +307,14 @@ export default class OrbitalSwitch {
   }
 
   _handleMovement(dt) {
+    // 锁定信号源时：位置固定，恢复燃料，不处理输入
+    if (this._signalLockIndex >= 0) {
+      this.fuel = Math.min(this.fuelMax, this.fuel + this.fuelRegenRate * dt);
+      this._drawFuelBar();
+      this._showFuelWarning(false);
+      return;
+    }
+
     if (this.physics.ship.orbiting >= 0 || this.physics.ship.inserting) {
       this.fuel = Math.min(this.fuelMax, this.fuel + this.fuelRegenRate * dt);
       this._drawFuelBar();

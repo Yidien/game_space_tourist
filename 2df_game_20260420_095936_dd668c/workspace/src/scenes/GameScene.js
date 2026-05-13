@@ -113,6 +113,9 @@ export default class GameScene extends Phaser.Scene {
     // 探测器连接信号源系统（用于画探针上的方向箭头）
     this.probeSystem.setSignalSourceSystem(this.signalSourceSystem);
 
+    // OrbitalSwitch 连接信号源系统（用于 SPACE 锁定信号源入轨）
+    this.orbitalSwitch._signalSourceSystem = this.signalSourceSystem;
+
     // === 虫洞进入/退出事件 ===
     this._unsubWormholeEnter = EventBus.on('wormhole:enter', (data) => {
       AudioManager.play('wormhole_enter');
