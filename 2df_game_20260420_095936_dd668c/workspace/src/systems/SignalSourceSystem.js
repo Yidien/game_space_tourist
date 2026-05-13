@@ -49,7 +49,20 @@ export default class SignalSourceSystem {
     });
     this._hudText.setScrollFactor(0).setDepth(100).setAlpha(0);
 
+    // 装备探针时初始化
     EventBus.on('retrofit:changed', () => {
+      this._initialized = false;
+      this.signalSources = [];
+      this._scanning = false;
+      this._scanProgress = 0;
+      this._scanTargetIndex = -1;
+      if (GameState.equippedRetrofit === RETROFIT_TYPES.PROBE) {
+        this._initSources();
+      }
+    });
+
+    // 切换星域时重新生成信号源（当前星域专用）
+    EventBus.on('region:changed', () => {
       this._initialized = false;
       this.signalSources = [];
       this._scanning = false;
