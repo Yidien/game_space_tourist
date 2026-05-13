@@ -204,14 +204,14 @@ export default class GameScene extends Phaser.Scene {
     ).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
 
     // 改装件状态 HUD
-    this._retrofitHudText = this.add.text(14, 106, '', {
+    this._retrofitHudText = this.add.text(14, 96, '', {
       fontFamily: 'monospace',
       fontSize: '12px',
       color: '#aa88ff',
     }).setScrollFactor(0).setDepth(100).setAlpha(0);
 
     // 订单信息 HUD
-    this._orderHudText = this.add.text(14, 122, '', {
+    this._orderHudText = this.add.text(14, 112, '', {
       fontFamily: 'monospace',
       fontSize: '12px',
       color: '#ccaa44',
