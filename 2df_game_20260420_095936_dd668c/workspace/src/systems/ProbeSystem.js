@@ -100,7 +100,6 @@ export default class ProbeSystem {
     for (const probe of this.probes) {
       const lifeRatio = 1 - (probe.age / probe.lifetime);
       const alpha = lifeRatio * 0.8;
-      const pulse = 1 + Math.sin(time * 0.005 + probe.x) * 0.2;
 
       const px = wrapNear(probe.x, sx);
       const py = wrapNear(probe.y, sy);
@@ -120,7 +119,7 @@ export default class ProbeSystem {
         }
       }
 
-      // 箭头：有信号源时指向信号源，否则指向引力方向
+      // 箭头：有信号源时指向信号源，否则指向引力方向（固定在探针位置）
       const target = this._findNearestSignalSource(probe.x, probe.y);
       if (target) {
         const dx = wrapDelta(target.src.x - probe.x);
@@ -146,7 +145,6 @@ export default class ProbeSystem {
           );
         }
       } else if (probe.fieldMag > 0.1) {
-        // 无信号源时显示引力方向
         const nx = probe.fieldGx / probe.fieldMag;
         const ny = probe.fieldGy / probe.fieldMag;
         const arrowLen = 10;
