@@ -233,7 +233,10 @@ export default class DirectionArrows {
       const order = GameState.activeOrder;
       let targetX, targetY, targetName, targetColor;
 
-      if (order.crossRegion) {
+      // 动态计算是否跨星域（玩家可能已切换区域）
+      const isCrossRegion = GameState.currentRegion !== order.targetRegion;
+
+      if (isCrossRegion) {
         // 跨星域 → 指向星轨（星轨会送你过去）
         const trailBody = this.physics.bodies.find(b => b.type === BODY_TYPES.STAR_TRAIL);
         if (trailBody) {
