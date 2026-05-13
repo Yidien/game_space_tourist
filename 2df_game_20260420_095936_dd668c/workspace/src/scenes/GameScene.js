@@ -319,7 +319,7 @@ export default class GameScene extends Phaser.Scene {
       if (!order) return;
       if (GameState.currentRegion !== order.targetRegion || body.id !== order.targetBodyId) return;
       // 标记待交付，等入轨稳定后（ship.inserting === false）再启动动画
-      const durationMap = { 1: 3.0, 2: 6.0, 3: 9.0 };
+      const durationMap = { 1: 1.5, 2: 3.0, 3: 5.0 };
       this._deliveryState = {
         bodyIdx: idx,
         waitingForOrbit: true,
