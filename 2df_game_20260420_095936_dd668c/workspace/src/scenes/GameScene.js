@@ -306,15 +306,22 @@ export default class GameScene extends Phaser.Scene {
       GameState.addCredits(Math.round(bonus));
     });
 
-    // 入轨时自动检测货船交付
+    // 入轨时自动检测货船交付 → 启动卸货动画
     this._unsubOrbitForDelivery = EventBus.on('ship:orbitStart', (idx) => {
       const body = this.physics_engine.bodies[idx];
-      if (body && body.id) {
-        const result = this.cargoOrderSystem.checkDelivery(GameState.currentRegion, body.id);
-        if (result) {
-          this._showNotification(`订单完成！+${result.reward}金币`);
-        }
-      }
+      if (!body || !body.id) return;
+      const order = GameState.activeOrder;
+      if (!order) return;
+      if (GameState.currentRegion !== order.targetRegion || body.id !== order.targetBodyId) return;
+      // 启动卸货动画：飞船滑向星球中心
+      this._deliveryState = {
+        bodyIdx: idx,
+        bodyX: body.x,
+        bodyY: body.y,
+        elapsed: 0,
+        duration: 1.5,
+        done: false,
+      };
     });
 
     // 如果从虫洞返回到空间站位置，直接入轨
@@ -618,6 +625,9 @@ export default class GameScene extends Phaser.Scene {
     this.tabHintSystem.update(dt);
     this.signalSourceSystem.update(dt, time);
     this.wormholeSystem.update(dt, time);
+
+    // 卸货动画
+    this._updateDelivery(dt);
 
     // Warp animation (frame-by-frame)
     this._updateWarpAnimation(dt);
