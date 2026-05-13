@@ -845,7 +845,11 @@ export default class GameScene extends Phaser.Scene {
     cam.scrollY += dy * 0.08;
   }
 
-  _showNotification(text, durationSec = 2) {
+  _showNotification(text, durationSec = 2, y, fontSize) {
+    if (y !== undefined) this.notificationText.setY(y);
+    else this.notificationText.setY(65);
+    if (fontSize !== undefined) this.notificationText.setFontSize(fontSize);
+    else this.notificationText.setFontSize('16px');
     this.notificationText.setText(text);
     this.notificationText.setAlpha(1);
     this.tweens.add({
