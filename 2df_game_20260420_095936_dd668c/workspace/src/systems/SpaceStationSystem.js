@@ -173,6 +173,15 @@ export default class SpaceStationSystem {
     this._forceRelease();
     try { EventBus.emit('ship:launched'); } catch (e) {}
     try { EventBus.emit('station:closed'); } catch (e) {}
+    // 离开空间站时根据改装件给出操作提示
+    try {
+      const equipped = GameState.equippedRetrofit;
+      if (equipped === 'cargo' && GameState.activeOrder) {
+        this.scene._showNotification('TAB 导航目的星球');
+      } else if (equipped === 'probe' || equipped === 'wormhole') {
+        this.scene._showNotification('E 释放探测器');
+      }
+    } catch (e) {}
   }
 
   /**
