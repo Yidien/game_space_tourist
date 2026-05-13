@@ -113,18 +113,6 @@ export default class SignalSourceSystem {
         scanProgress: 0,
         pulsePhase: Math.random() * Math.PI * 2,
       });
-
-      // 加入物理引擎，使玩家可以入轨扫描
-      bodies.push({
-        x, y,
-        mass: 0,
-        type: 'signal_source',
-        radius: 3,
-        orbitRadii: [15, 25],
-        vx: 0, vy: 0,
-        id: `signal_${i}`,
-        _signalIndex: i,
-      });
     }
   }
 
@@ -132,13 +120,6 @@ export default class SignalSourceSystem {
    * Clear all signal sources.
    */
   _clearSources() {
-    // 从物理引擎中移除信号源
-    const bodies = this.physics.bodies;
-    for (let i = bodies.length - 1; i >= 0; i--) {
-      if (bodies[i].type === 'signal_source') {
-        bodies.splice(i, 1);
-      }
-    }
     this.signalSources = [];
     this._initialized = false;
     this._scanning = false;
@@ -153,25 +134,12 @@ export default class SignalSourceSystem {
     this._hudText.setAlpha(0);
   }
 
-  /**
-   * 刷新信号源：先清除旧的物理体，再创建新的
-   */
   _refreshSources() {
-    // 从物理引擎中移除旧的信号源
-    const bodies = this.physics.bodies;
-    for (let i = bodies.length - 1; 0 <= i; i--) {
-      if (bodies[i].type === 'signal_source') {
-        bodies.splice(i, 1);
-      }
-    }
-
     this.signalSources = [];
     this._initialized = false;
     this._scanning = false;
     this._scanProgress = 0;
     this._scanTargetIndex = -1;
-
-    // 重新生成
     this._initSources();
   }
 
