@@ -7,11 +7,17 @@ import {
   RETROFIT_TYPES,
 } from '../core/Constants.js';
 
-// 环面最短距离
 function wrapDelta(d) {
   const W = WORLD_SIZE;
   d = ((d % W) + W) % W;
   return d > W / 2 ? d - W : d;
+}
+
+function wrapNear(coord, ref) {
+  const W = WORLD_SIZE;
+  let d = coord - ref;
+  d = ((d % W) + W) % W;
+  return d > W / 2 ? ref + d - W : ref + d;
 }
 
 /**
@@ -19,7 +25,7 @@ function wrapDelta(d) {
  *
  * 装备后立刻在当前星域生成一个隐藏虫洞：
  *   - 虫洞不可见，除非靠近 WORMHOLE_DETECT_RANGE
- *   - 按 E 显示方向箭头（紫色，持续3秒）
+ *   - 按 E 在飞船位置设下探测器，探测器箭头指向虫洞位置
  *   - 虫洞位置每30秒刷新一次
  *   - 靠近后按 F 进入虫洞空间
  */
@@ -32,25 +38,20 @@ export default class WormholeSystem {
     this.wormhole = null; // { x, y, active }
     this._refreshTimer = 0;
 
-    // E 键显示方向
+    // E 键设下探测器
     this._eKey = scene.input.keyboard.addKey('E');
-    this._eWasDown = false;
+    this._eKey.on('down', () => this._deployDetector());
 
     // F 键进入虫洞
     this._fKey = scene.input.keyboard.addKey('F');
     this._fWasDown = false;
 
-    // 方向箭头（紫色）
-    this._arrowGfx = scene.add.graphics();
-    this._arrowGfx.setScrollFactor(0);
-    this._arrowGfx.setDepth(140);
-    this._arrowAlpha = 0;
-    this._arrowTimer = 0;
-    this._arrowDuration = 3;
+    // 探测器列表（世界坐标绘制）
+    this._detectors = [];
+    this._maxDetectors = 5;
 
-    // 靠近时的涟漪动画
-    this._rippleGfx = scene.add.graphics();
-    this._rippleGfx.setDepth(3);
+    this._detectorGfx = scene.add.graphics();
+    this._detectorGfx.setDepth(3);
 
     // "F 进入虫洞" 提示
     this._promptText = scene.add.text(
@@ -68,8 +69,6 @@ export default class WormholeSystem {
     this._promptText.setScrollFactor(0);
     this._promptText.setDepth(150);
     this._promptText.setAlpha(0);
-
-    this._arrowTarget = null;
   }
 
   /**
@@ -127,14 +126,39 @@ export default class WormholeSystem {
     this.wormhole.x = x;
     this.wormhole.y = y;
     this._refreshTimer = 0;
+    // 刷新后清除旧探测器（方向已失效）
+    this._detectors = [];
   }
 
   _despawnWormhole() {
     this.wormhole = null;
     this._refreshTimer = 0;
+    this._detectors = [];
     this._promptText.setAlpha(0);
-    this._arrowGfx.clear();
-    this._rippleGfx.clear();
+    this._detectorGfx.clear();
+  }
+
+  /**
+   * 按 E 设下探测器（在飞船当前位置）
+   */
+  _deployDetector() {
+    if (!this.wormhole || !this.wormhole.active) return;
+    if (GameState.equippedRetrofit !== RETROFIT_TYPES.WORMHOLE) return;
+    const ship = this.physics.ship;
+    if (!ship) return;
+
+    if (this._detectors.length >= this._maxDetectors) {
+      this._detectors.shift();
+    }
+
+    this._detectors.push({
+      x: ship.x,
+      y: ship.y,
+      age: 0,
+      lifetime: 20,
+    });
+
+    EventBus.emit('wormhole:detect');
   }
 
   /**
@@ -145,8 +169,7 @@ export default class WormholeSystem {
 
     if (!equipped) {
       if (this.wormhole) this._despawnWormhole();
-      this._arrowGfx.clear();
-      this._rippleGfx.clear();
+      this._detectorGfx.clear();
       this._promptText.setAlpha(0);
       return;
     }
@@ -162,12 +185,13 @@ export default class WormholeSystem {
       this._refreshWormhole();
     }
 
-    // E 键：显示方向箭头
-    const eDown = this._eKey.isDown;
-    if (eDown && !this._eWasDown) {
-      this._onDetectPress();
+    // 更新探测器寿命
+    for (let i = this._detectors.length - 1; i >= 0; i--) {
+      this._detectors[i].age += dt;
+      if (this._detectors[i].age > this._detectors[i].lifetime) {
+        this._detectors.splice(i, 1);
+      }
     }
-    this._eWasDown = eDown;
 
     // F 键：进入虫洞
     const fDown = this._fKey.isDown;
@@ -176,29 +200,10 @@ export default class WormholeSystem {
     }
     this._fWasDown = fDown;
 
-    // 箭头淡出
-    if (this._arrowTimer > 0) {
-      this._arrowTimer -= dt;
-      this._arrowAlpha = Math.min(1, this._arrowTimer / 0.5);
-      if (this._arrowTimer <= 0) this._arrowAlpha = 0;
-    }
-
+    // 绘制
+    this._drawDetectors(time);
     this._drawRipples(time);
-    this._drawDirectionArrow();
     this._updatePrompt(time);
-  }
-
-  /**
-   * 按 E 显示虫洞方向（紫色箭头，持续3秒）
-   */
-  _onDetectPress() {
-    if (!this.wormhole || !this.wormhole.active) return;
-    const ship = this.physics.ship;
-    if (!ship) return;
-
-    this._arrowTimer = this._arrowDuration;
-    this._arrowTarget = { x: this.wormhole.x, y: this.wormhole.y };
-    EventBus.emit('wormhole:detect');
   }
 
   /**
@@ -222,7 +227,7 @@ export default class WormholeSystem {
   }
 
   /**
-   * 获取虫洞可见状态（靠近时才可见）
+   * 虫洞是否可见（靠近时才可见）
    */
   isWormholeVisible() {
     if (!this.wormhole || !this.wormhole.active) return false;
@@ -234,9 +239,76 @@ export default class WormholeSystem {
   }
 
   /**
+   * 绘制探测器（紫色圆点 + 紫色箭头指向虫洞）
+   */
+  _drawDetectors(time) {
+    this._detectorGfx.clear();
+    if (!this.wormhole || !this.wormhole.active) return;
+
+    const sx = this.physics.ship.x;
+    const sy = this.physics.ship.y;
+
+    for (const det of this._detectors) {
+      const lifeRatio = 1 - (det.age / det.lifetime);
+      const alpha = lifeRatio * 0.8;
+
+      const px = wrapNear(det.x, sx);
+      const py = wrapNear(det.y, sy);
+
+      // 探测器中心点（紫色）
+      this._detectorGfx.fillStyle(0xaa44ff, alpha);
+      this._detectorGfx.fillCircle(px, py, 3);
+
+      // 扩散波纹（紫色）
+      for (let i = 0; i < 3; i++) {
+        const ringAge = (det.age * 0.5 + i * 0.3) % 1.5;
+        const ringR = 8 + ringAge * 25;
+        const ringAlpha = alpha * (1 - ringAge / 1.5) * 0.3;
+        if (ringAlpha > 0.01) {
+          this._detectorGfx.lineStyle(0.8, 0xaa44ff, ringAlpha);
+          this._detectorGfx.strokeCircle(px, py, ringR);
+        }
+      }
+
+      // 箭头指向虫洞
+      const dx = wrapDelta(this.wormhole.x - det.x);
+      const dy = wrapDelta(this.wormhole.y - det.y);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 3) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const arrowLen = 12;
+        const ha = Math.atan2(ny, nx);
+
+        this._detectorGfx.lineStyle(1.5, 0xaa44ff, alpha);
+        this._detectorGfx.lineBetween(px, py, px + nx * arrowLen, py + ny * arrowLen);
+        this._detectorGfx.lineBetween(
+          px + nx * arrowLen, py + ny * arrowLen,
+          px + nx * arrowLen + Math.cos(ha + 2.5) * 4,
+          py + ny * arrowLen + Math.sin(ha + 2.5) * 4
+        );
+        this._detectorGfx.lineBetween(
+          px + nx * arrowLen, py + ny * arrowLen,
+          px + nx * arrowLen + Math.cos(ha - 2.5) * 4,
+          py + ny * arrowLen + Math.sin(ha - 2.5) * 4
+        );
+
+        // 距离标签（探测器旁）
+        const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(1)}k` : `${Math.round(dist)}`;
+        this._detectorGfx.fillStyle(0xaa44ff, alpha * 0.5);
+        this._detectorGfx.fillRect(px - 10, py - 18, 20, 10);
+      }
+    }
+  }
+
+  /**
    * 涟漪动画（靠近虫洞时显示）
    */
   _drawRipples(time) {
+    if (!this._rippleGfx) {
+      this._rippleGfx = this.scene.add.graphics();
+      this._rippleGfx.setDepth(3);
+    }
     this._rippleGfx.clear();
     if (!this.isWormholeVisible()) return;
 
@@ -260,68 +332,6 @@ export default class WormholeSystem {
   }
 
   /**
-   * 方向箭头（紫色，屏幕边缘指向虫洞）
-   */
-  _drawDirectionArrow() {
-    this._arrowGfx.clear();
-    if (this._arrowAlpha < 0.01 || !this._arrowTarget) return;
-
-    const cam = this.scene.cameras.main;
-    const sw = cam.width;
-    const sh = cam.height;
-    const ship = this.physics.ship;
-    const margin = 50;
-    const a = this._arrowAlpha;
-    const sx = ship.x;
-    const sy = ship.y;
-
-    const dx = wrapDelta(this._arrowTarget.x - sx);
-    const dy = wrapDelta(this._arrowTarget.y - sy);
-    const dist = Math.sqrt(dx * dx + dy * dy);
-
-    const angle = Math.atan2(dy, dx);
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const halfW = sw / 2 - margin;
-    const halfH = sh / 2 - margin;
-
-    let ax, ay;
-    if (Math.abs(cos) * halfH > Math.abs(sin) * halfW) {
-      ax = cos > 0 ? sw - margin : margin;
-      ay = sh / 2 + sin * halfW / Math.abs(cos);
-    } else {
-      ax = sw / 2 + cos * halfH / Math.abs(sin);
-      ay = sin > 0 ? sh - margin : margin;
-    }
-    ax = Math.max(margin, Math.min(sw - margin, ax));
-    ay = Math.max(margin, Math.min(sh - margin, ay));
-
-    const ha = Math.atan2(sin, cos);
-    const s = 9;
-    const tipX = ax + cos * s;
-    const tipY = ay + sin * s;
-    const lx = ax + Math.cos(ha + 2.4) * s;
-    const ly = ay + Math.sin(ha + 2.4) * s;
-    const rx = ax + Math.cos(ha - 2.4) * s;
-    const ry = ay + Math.sin(ha - 2.4) * s;
-
-    const color = 0xaa44ff;
-    this._arrowGfx.lineStyle(1.5, color, a * 0.8);
-    this._arrowGfx.lineBetween(lx, ly, tipX, tipY);
-    this._arrowGfx.lineBetween(rx, ry, tipX, tipY);
-
-    const tailX = ax - cos * 20;
-    const tailY = ay - sin * 20;
-    this._arrowGfx.lineStyle(0.8, color, a * 0.3);
-    this._arrowGfx.lineBetween(ax - cos * 6, ay - sin * 6, tailX, tailY);
-
-    // 距离标签
-    const distText = dist >= 1000 ? `${(dist / 1000).toFixed(1)}k` : `${Math.round(dist)}`;
-    this._arrowGfx.fillStyle(color, a * 0.6);
-    this._arrowGfx.fillRect(ax - 12, ay - 22, 24, 12);
-  }
-
-  /**
    * "F 进入虫洞" 提示（靠近时显示）
    */
   _updatePrompt(time) {
@@ -333,23 +343,17 @@ export default class WormholeSystem {
     this._promptText.setAlpha(pulse);
   }
 
-  /**
-   * 获取虫洞信息（供 DirectionArrows 等使用）
-   */
   getWormhole() {
     return this.wormhole;
   }
 
-  /**
-   * 获取刷新倒计时（供 HUD 显示）
-   */
   getRefreshCountdown() {
     return Math.max(0, WORMHOLE_REFRESH_INTERVAL - this._refreshTimer);
   }
 
   destroy() {
-    this._arrowGfx.destroy();
-    this._rippleGfx.destroy();
+    this._detectorGfx.destroy();
+    if (this._rippleGfx) this._rippleGfx.destroy();
     this._promptText.destroy();
   }
 }

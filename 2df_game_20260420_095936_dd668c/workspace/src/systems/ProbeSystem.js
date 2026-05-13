@@ -41,6 +41,7 @@ export default class ProbeSystem {
   }
 
   _deployProbe() {
+    if (GameState.equippedRetrofit !== RETROFIT_TYPES.PROBE) return;
     const ship = this.physics.ship;
     if (!ship) return;
 
