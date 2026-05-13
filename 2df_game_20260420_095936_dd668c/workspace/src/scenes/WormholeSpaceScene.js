@@ -412,26 +412,34 @@ export default class WormholeSpaceScene extends Phaser.Scene {
    */
   _onTreasureCollected() {
     if (this._collectTargetIndex < 0) return;
+    try {
+      const t = this.treasures[this._collectTargetIndex];
+      if (!t) return;
+      t.collected = true;
+      t.collectProgress = 1;
 
-    const t = this.treasures[this._collectTargetIndex];
-    t.collected = true;
-    t.collectProgress = 1;
+      const reward = WORMHOLE_TREASURE_REWARD;
+      GameState.addCredits(reward);
+      EventBus.emit('treasure:collected', { reward });
 
-    const reward = WORMHOLE_TREASURE_REWARD;
-    GameState.addCredits(reward);
-    EventBus.emit('treasure:collected', { reward });
+      this._collecting = false;
+      this._collectProgress = 0;
+      this._collectTargetIndex = -1;
 
-    this._collecting = false;
-    this._collectProgress = 0;
-    this._collectTargetIndex = -1;
-
-    // Show reward notification
-    this._interactPrompt.setText(`+${reward} 金币!`);
-    this._interactPrompt.setColor('#ffcc33');
-    this._interactPrompt.setAlpha(1);
-    this.time.delayedCall(1500, () => {
-      if (this._interactPrompt) this._interactPrompt.setAlpha(0);
-    });
+      // Show reward notification
+      if (this._interactPrompt) {
+        this._interactPrompt.setText(`+${reward} 金币!`);
+        this._interactPrompt.setColor('#ffcc33');
+        this._interactPrompt.setAlpha(1);
+      }
+      this.time.delayedCall(1500, () => {
+        if (this._interactPrompt) this._interactPrompt.setAlpha(0);
+      });
+    } catch (e) {
+      this._collecting = false;
+      this._collectProgress = 0;
+      this._collectTargetIndex = -1;
+    }
   }
 
   /**

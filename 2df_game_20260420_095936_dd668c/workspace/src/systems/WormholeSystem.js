@@ -144,6 +144,7 @@ export default class WormholeSystem {
   _deployDetector() {
     if (!this.wormhole || !this.wormhole.active) return;
     if (GameState.equippedRetrofit !== RETROFIT_TYPES.WORMHOLE) return;
+    if (!this.physics || !this.physics.ship) return;
     const ship = this.physics.ship;
     if (!ship) return;
 
@@ -211,6 +212,7 @@ export default class WormholeSystem {
    */
   _onEnterPress() {
     if (!this.wormhole || !this.wormhole.active) return;
+    if (!this.physics || !this.physics.ship) return;
     const ship = this.physics.ship;
     if (!ship) return;
 
@@ -231,6 +233,7 @@ export default class WormholeSystem {
    */
   isWormholeVisible() {
     if (!this.wormhole || !this.wormhole.active) return false;
+    if (!this.physics || !this.physics.ship) return false;
     const ship = this.physics.ship;
     if (!ship) return false;
     const dx = wrapDelta(this.wormhole.x - ship.x);
@@ -244,6 +247,7 @@ export default class WormholeSystem {
   _drawDetectors(time) {
     this._detectorGfx.clear();
     if (!this.wormhole || !this.wormhole.active) return;
+    if (!this.physics || !this.physics.ship) return;
 
     const sx = this.physics.ship.x;
     const sy = this.physics.ship.y;
