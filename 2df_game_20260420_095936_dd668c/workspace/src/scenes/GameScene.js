@@ -323,10 +323,13 @@ export default class GameScene extends Phaser.Scene {
       this._deliveryState = {
         bodyIdx: idx,
         waitingForOrbit: true,
-        elapsed: 0,
+        phase: 'wait',        // wait → appear(1s) → fly → land(1s) → done(3s) → clear
+        phaseTime: 0,
         duration: durationMap[order.cargoSize] || 6.0,
-        done: false,
-        cargoSizeName: order.cargoSizeName,
+        cargoX: 0,
+        cargoY: 0,
+        flyStartX: 0,
+        flyStartY: 0,
       };
     });
 
@@ -732,71 +735,97 @@ export default class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 卸货动画：入轨稳定后货物从飞船位置飞入目标星球中心
+   * 卸货动画 — 4阶段:
+   *   appear: 货物出现在飞船上(1s)
+   *   fly:    货物缓慢飞向星球中心
+   *   land:   货物到达星球中心停稳(1s)
+   *   done:   订单完成通知(3s淡去)
    */
   _updateDelivery(dt) {
     const ds = this._deliveryState;
-    if (!ds || ds.done) return;
+    if (!ds || ds.phase === 'clear') return;
 
     const body = this.physics_engine.bodies[ds.bodyIdx];
     if (!body) { this._deliveryState = null; this._cargoGfx.clear(); return; }
     const ship = this.physics_engine.ship;
 
-    // 等待入轨稳定（insertion 结束）
+    // —— 等待入轨稳定 ——
     if (ds.waitingForOrbit) {
       if (ship.inserting || ship.orbiting < 0) return;
-      // 入轨稳定，捕获飞船位置，正式启动动画
       ds.waitingForOrbit = false;
-      ds.startX = ship.x;
-      ds.startY = ship.y;
+      ds.phase = 'appear';
+      ds.phaseTime = 0;
+    }
+
+    ds.phaseTime += dt;
+
+    // 阶段转换
+    if (ds.phase === 'appear' && ds.phaseTime >= 1.0) {
+      ds.phase = 'fly';
+      ds.phaseTime = 0;
+      ds.flyStartX = ds.cargoX;
+      ds.flyStartY = ds.cargoY;
+    }
+    if (ds.phase === 'fly') {
+      const t = Math.min(ds.phaseTime / ds.duration, 1.0);
+      if (t >= 1.0) {
+        ds.phase = 'land';
+        ds.phaseTime = 0;
+      }
+    }
+    if (ds.phase === 'land' && ds.phaseTime >= 1.0) {
+      ds.phase = 'done';
+      ds.phaseTime = 0;
+      const result = this.cargoOrderSystem.checkDelivery(GameState.currentRegion, body.id);
+      this._showNotification(`订单完成！+${result ? result.reward : 0}金币`, 3.0);
+    }
+    if (ds.phase === 'done' && ds.phaseTime >= 3.5) {
+      this._cargoGfx.clear();
+      this._deliveryState = null;
+      return;
+    }
+
+    // —— 更新货物世界坐标 ——
+    if (ds.phase === 'appear') {
+      // 跟随飞船
       ds.cargoX = ship.x;
       ds.cargoY = ship.y;
-      ds.elapsed = 0;
+    } else if (ds.phase === 'fly') {
+      const t = Math.min(ds.phaseTime / ds.duration, 1.0);
+      const ease = 1 - Math.pow(1 - t, 3);
+      ds.cargoX = ds.flyStartX + (body.x - ds.flyStartX) * ease;
+      ds.cargoY = ds.flyStartY + (body.y - ds.flyStartY) * ease;
+    } else {
+      ds.cargoX = body.x;
+      ds.cargoY = body.y;
     }
 
-    ds.elapsed += dt;
-
-    const t = Math.min(ds.elapsed / ds.duration, 1.0);
-    // easeOutCubic — 先快后慢，货物飞入感更强
-    const ease = 1 - Math.pow(1 - t, 3);
-
-    // 货物位置：从飞船初始位置飞向星球当前位置
-    ds.cargoX = ds.startX + (body.x - ds.startX) * ease;
-    ds.cargoY = ds.startY + (body.y - ds.startY) * ease;
-
-    // 绘制货物方块
+    // —— 绘制货物方块 ——
     const cam = this.cameras.main;
-    const cx = ds.cargoX - (ship.x - cam.width / 2 / cam.zoom);
-    const cy = ds.cargoY - (ship.y - cam.height / 2 / cam.zoom);
+    const cx = (ds.cargoX - ship.x) / cam.zoom + cam.width / 2;
+    const cy = (ds.cargoY - ship.y) / cam.zoom + cam.height / 2;
 
     this._cargoGfx.clear();
-    // 拖尾残影
-    if (t < 0.9) {
-      this._cargoGfx.fillStyle(0xffcc33, 0.15 * (1 - t));
-      this._cargoGfx.fillRect(cx - 5, cy - 5, 10, 10);
-    }
-    // 主体方块
-    const pulse = 1 + Math.sin(ds.elapsed * 12) * 0.15;
-    const s = 6 * pulse;
+
+    // 货物主体
+    const pulse = 1 + Math.sin(ds.phaseTime * 12) * 0.15;
+    const s = 7 * pulse;
     this._cargoGfx.fillStyle(0xcc8844, 1);
     this._cargoGfx.fillRect(cx - s, cy - s, s * 2, s * 2);
-    this._cargoGfx.lineStyle(1, 0xffcc33, 0.8);
+    this._cargoGfx.lineStyle(1.5, 0xffcc33, 0.9);
     this._cargoGfx.strokeRect(cx - s, cy - s, s * 2, s * 2);
-    // 标签
-    this._cargoGfx.fillStyle(0xffcc33, 0.7);
-    this._cargoGfx.fillRect(cx - 2, cy - 8, 4, 4);
 
-    if (t >= 1.0) {
-      ds.done = true;
-      this._cargoGfx.clear();
-      if (this.particleFX) {
-        this.particleFX.emitOrbitBurst(body.x, body.y);
-      }
-      const result = this.cargoOrderSystem.checkDelivery(GameState.currentRegion, body.id);
-      if (result) {
-        this._showNotification(`运输完成！+${result.reward}金币`);
-      }
-      this._deliveryState = null;
+    // 飞行中拖尾
+    if (ds.phase === 'fly') {
+      this._cargoGfx.fillStyle(0xffcc33, 0.2);
+      this._cargoGfx.fillRect(cx - 4, cy - 4, 8, 8);
+    }
+
+    // 到达后闪烁
+    if (ds.phase === 'land' || ds.phase === 'done') {
+      const blink = 0.5 + Math.sin(ds.phaseTime * 6) * 0.4;
+      this._cargoGfx.fillStyle(0x00ffaa, blink * 0.4);
+      this._cargoGfx.fillCircle(cx, cy, s + 6);
     }
   }
 
@@ -819,10 +848,15 @@ export default class GameScene extends Phaser.Scene {
     cam.scrollY += dy * 0.08;
   }
 
-  _showNotification(text) {
+  _showNotification(text, durationSec = 2) {
     this.notificationText.setText(text);
     this.notificationText.setAlpha(1);
-    this.tweens.add({ targets: this.notificationText, alpha: 0, duration: 2000, ease: 'Power2' });
+    this.tweens.add({
+      targets: this.notificationText,
+      alpha: 0,
+      duration: durationSec * 1000,
+      ease: 'Power2',
+    });
   }
 
   /**
