@@ -10,7 +10,6 @@ import {
   WORMHOLE_SHRINK_RATE_MIN,
   WORMHOLE_SHRINK_RATE_MAX,
   WORMHOLE_TREASURE_COUNT,
-  WORMHOLE_TREASURE_REWARD,
   WORMHOLE_TREASURE_SEARCH_TIME,
   COLOR_SHIP,
 } from '../core/Constants.js';
@@ -27,9 +26,19 @@ export default class WormholeSpaceScene extends Phaser.Scene {
 
   create(data) {
     this.lastDockedStation = (data && data.lastDockedStation) || GameState.lastDockedStation;
+    this._entryPos = (data && data.entryPos) || null;
+    this._entryRetrofit = (data && data.entryRetrofit) || GameState.equippedRetrofit;
 
     // Dark background
     this.cameras.main.setBackgroundColor(0x050510);
+
+    // 保存改装件（进入虫洞前的改装件）
+    if (this._entryRetrofit) {
+      GameState.wormholeEntryRetrofit = this._entryRetrofit;
+    }
+    if (this._entryPos) {
+      GameState.wormholeEntryPos = this._entryPos;
+    }
 
     // World bounds (centered on 0,0)
     this.worldCenter = { x: 0, y: 0 };
@@ -80,7 +89,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     // Prompt texts
     this._enterPrompt = this.add.text(
       CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2,
-      'M 打开地图',
+      'E 探宝',
       {
         fontFamily: 'monospace',
         fontSize: '16px',
@@ -123,6 +132,21 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._edgeHitText.setDepth(200);
     this._edgeHitText.setAlpha(0);
 
+    // 金币通知（屏幕上方）
+    this._goldNotif = this.add.text(
+      CANVAS_WIDTH / 2, 80, '',
+      {
+        fontFamily: 'monospace',
+        fontSize: '22px',
+        color: '#ffcc33',
+        align: 'center',
+      }
+    );
+    this._goldNotif.setOrigin(0.5);
+    this._goldNotif.setScrollFactor(0);
+    this._goldNotif.setDepth(300);
+    this._goldNotif.setAlpha(0);
+
     // Input
     this._eKey = this.input.keyboard.addKey('E');
     this._fKey = this.input.keyboard.addKey('F');
@@ -148,7 +172,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._mapGfx = this.add.graphics();
     this._mapGfx.setScrollFactor(0);
     this._mapGfx.setDepth(250);
-    this._mapVisible = false;
+    this._mapVisible = true;
     this._mWasDown = false;
 
     // Ship graphics
@@ -161,6 +185,9 @@ export default class WormholeSpaceScene extends Phaser.Scene {
 
     // Mark as in wormhole space
     GameState.inWormholeSpace = true;
+
+    // 进入动画：从黑屏淡入
+    this.cameras.main.fadeIn(800, 5, 5, 16);
   }
 
   /**
@@ -379,10 +406,18 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     const exitDist = Math.sqrt(edx * edx + edy * edy);
 
     if (exitDist < 60) {
-      // Exit wormhole
+      // Exit wormhole — 退出动画淡出后回到原位
       EventBus.emit('wormhole:exit');
       GameState.inWormholeSpace = false;
-      this.scene.start(SCENE_GAME, { returnFromWormhole: true });
+      // 退出动画
+      this.cameras.main.fadeOut(600, 5, 5, 16);
+      this.time.delayedCall(700, () => {
+        this.scene.start(SCENE_GAME, {
+          returnFromWormhole: true,
+          entryPos: GameState.wormholeEntryPos,
+          entryRetrofit: GameState.wormholeEntryRetrofit,
+        });
+      });
       return;
     }
 
@@ -418,7 +453,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       t.collected = true;
       t.collectProgress = 1;
 
-      const reward = WORMHOLE_TREASURE_REWARD;
+      // 随机金币奖励 20-60
+      const reward = 20 + Math.floor(Math.random() * 41);
       GameState.addCredits(reward);
       EventBus.emit('treasure:collected', { reward });
 
@@ -432,8 +468,14 @@ export default class WormholeSpaceScene extends Phaser.Scene {
         this._interactPrompt.setColor('#ffcc33');
         this._interactPrompt.setAlpha(1);
       }
+      // 屏幕上方金币通知
+      if (this._goldNotif) {
+        this._goldNotif.setText(`+${reward} 金币`);
+        this._goldNotif.setAlpha(1);
+      }
       this.time.delayedCall(1500, () => {
         if (this._interactPrompt) this._interactPrompt.setAlpha(0);
+        if (this._goldNotif) this._goldNotif.setAlpha(0);
       });
     } catch (e) {
       this._collecting = false;

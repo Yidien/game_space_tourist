@@ -34,12 +34,19 @@ export default class GameScene extends Phaser.Scene {
     const returnFromWormhole = data && data.returnFromWormhole;
     const edgeHit = data && data.edgeHit;
     const lastDockedStation = data && data.lastDockedStation;
+    const entryPos = data && data.entryPos;
+    const entryRetrofit = data && data.entryRetrofit;
 
     GameState.reset();
 
     // 如果从虫洞边缘弹回，恢复 lastDockedStation
     if (returnFromWormhole && edgeHit && lastDockedStation) {
       GameState.lastDockedStation = lastDockedStation;
+    }
+
+    // 从虫洞星门退出时，恢复改装件（GameState.reset() 会清空改装件）
+    if (returnFromWormhole && entryRetrofit) {
+      GameState.equippedRetrofit = entryRetrofit;
     }
 
     // Init audio on first interaction, then start gentle ambient
@@ -122,8 +129,12 @@ export default class GameScene extends Phaser.Scene {
     // === 虫洞进入/退出事件 ===
     this._unsubWormholeEnter = EventBus.on('wormhole:enter', (data) => {
       AudioManager.play('wormhole_enter');
+      // 记录进入虫洞时的飞船位置和改装件
+      const ship = this.physics_engine.ship;
       this.scene.start(SCENE_WORMHOLE, {
         lastDockedStation: data.lastDockedStation || GameState.lastDockedStation,
+        entryPos: { x: ship.x, y: ship.y },
+        entryRetrofit: GameState.equippedRetrofit,
       });
     });
 
@@ -337,9 +348,17 @@ export default class GameScene extends Phaser.Scene {
       };
     });
 
-    // 如果从虫洞返回到空间站位置，直接入轨
+    // 如果从虫洞边缘弹回，回到空间站
     if (returnFromWormhole && edgeHit && lastDockedStation) {
       this._teleportToStation(lastDockedStation);
+    }
+    // 如果从虫洞星门退出，回到进入虫洞前的位置
+    if (returnFromWormhole && !edgeHit && entryPos) {
+      const ship = this.physics_engine.ship;
+      ship.x = entryPos.x;
+      ship.y = entryPos.y;
+      ship.vx = 0;
+      ship.vy = 0;
     }
   }
 

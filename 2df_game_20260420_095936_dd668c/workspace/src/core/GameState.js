@@ -116,6 +116,8 @@ const GameState = {
     this.completedOrders = 0;
     this.inWormholeSpace = false;
     this.lastDockedStation = null;
+    this.wormholeEntryPos = null;    // {x, y} 进入虫洞时的飞船位置
+    this.wormholeEntryRetrofit = null; // 进入虫洞时的改装件
     EventBus.emit('state:reset');
   },
 
