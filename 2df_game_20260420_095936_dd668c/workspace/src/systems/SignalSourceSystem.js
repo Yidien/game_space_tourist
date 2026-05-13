@@ -12,8 +12,10 @@ function wrapDelta(d) {
 }
 
 /**
- * SignalSourceSystem — 遗迹信号源（完全独立，不碰 physics.bodies）
- * 装备探针后激活，按 E 探测方向，靠近自动扫描。
+ * SignalSourceSystem — 遗迹信号源（完全虚拟，不碰 physics.bodies）
+ *
+ * 装备探针后激活。信号源可见（橙色脉冲圆环），靠近自动减速并开始扫描。
+ * 不需要入轨，只需靠近信号源即可触发扫描进度条。
  */
 export default class SignalSourceSystem {
   constructor(scene, physics) {
@@ -30,17 +32,17 @@ export default class SignalSourceSystem {
     this._eKey = scene.input.keyboard.addKey('E');
     this._eWasDown = false;
 
-    this._arrowGfx = scene.add.graphics();
-    this._arrowGfx.setScrollFactor(0).setDepth(140);
-    this._arrowAlpha = 0;
-    this._arrowTimer = 0;
-    this._arrowTarget = null;
-
     this._pulseGfx = scene.add.graphics();
     this._pulseGfx.setDepth(3);
 
     this._scanGfx = scene.add.graphics();
     this._scanGfx.setDepth(10);
+
+    this._arrowGfx = scene.add.graphics();
+    this._arrowGfx.setScrollFactor(0).setDepth(140);
+    this._arrowAlpha = 0;
+    this._arrowTimer = 0;
+    this._arrowTarget = null;
 
     this._hudText = scene.add.text(14, 120, '', {
       fontFamily: 'monospace', fontSize: '12px', color: '#ff8844',
@@ -127,9 +129,9 @@ export default class SignalSourceSystem {
     this._hudText.setAlpha(equipped && this._initialized ? 1 : 0);
 
     if (!equipped || !this._initialized) {
-      this._arrowGfx.clear();
       this._pulseGfx.clear();
       this._scanGfx.clear();
+      this._arrowGfx.clear();
       return;
     }
 
