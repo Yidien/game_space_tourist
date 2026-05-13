@@ -235,40 +235,11 @@ export default class OrbitalSwitch {
       this.physics.launch();
       EventBus.emit('ship:launched');
     } else if (this._signalLockIndex >= 0) {
-      // 已锁定信号源 → 自动滑向中心
-      const sources = this._signalSourceSystem ? this._signalSourceSystem.signalSources : null;
-      const src = sources && this._signalLockIndex < sources.length ? sources[this._signalLockIndex] : null;
-      if (src && src.active && !src.scanned) {
-        const dx = src.x - ship.x;
-        const dy = src.y - ship.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > 0.5) {
-          const speed = Math.min(dist * 3, 80);
-          ship.vx = (dx / dist) * speed;
-          ship.vy = (dy / dist) * speed;
-          ship.x += ship.vx * dt;
-          ship.y += ship.vy * dt;
-        } else {
-          ship.x = src.x;
-          ship.y = src.y;
-          ship.vx = 0;
-          ship.vy = 0;
-        }
-      } else {
-        // 信号源已失效 → 自动解锁
-        this._signalLockIndex = -1;
-        ship.vx = 0;
-        ship.vy = 50;
-        EventBus.emit('ship:launched');
-      }
-      // 信号源扫描完成 → 自动解锁
-      if (this._signalLockIndex >= 0 && sources && this._signalLockIndex < sources.length
-        && sources[this._signalLockIndex] && sources[this._signalLockIndex].scanned) {
-        this._signalLockIndex = -1;
-        ship.vx = 0;
-        ship.vy = 50;
-        EventBus.emit('ship:launched');
-      }
+      // 已锁定 → 解锁释放
+      this._signalLockIndex = -1;
+      ship.vx = 0;
+      ship.vy = 50;
+      EventBus.emit('ship:launched');
     } else {
       // 未锁定 → 检查附近是否有信号源可锁定
       if (this._signalSourceSystem && this._signalSourceSystem._initialized) {
@@ -279,10 +250,7 @@ export default class OrbitalSwitch {
           const dy = src[i].y - ship.y;
           if (dx * dx + dy * dy < 60 * 60) {
             this._signalLockIndex = i;
-            ship.vx = 0;
-            ship.vy = 0;
-            ship.x = src[i].x;
-            ship.y = src[i].y;
+            // 不立即snap，由 _handleMovement 平滑移动
             EventBus.emit('signal:locked', { index: i });
             return;
           }
@@ -336,15 +304,39 @@ export default class OrbitalSwitch {
   }
 
   _handleMovement(dt) {
-    // 锁定信号源时：位置固定，恢复燃料，不处理输入
+    const ship = this.physics.ship;
+
+    // 锁定信号源：平滑滑向中心 + 扫描完成自动解锁
     if (this._signalLockIndex >= 0) {
+      const sources = this._signalSourceSystem ? this._signalSourceSystem.signalSources : null;
+      const src = sources && this._signalLockIndex < sources.length ? sources[this._signalLockIndex] : null;
+      if (src && src.active && !src.scanned) {
+        const dx = src.x - ship.x;
+        const dy = src.y - ship.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0.5) {
+          const speed = Math.min(dist * 2.5, 60);
+          ship.vx = (dx / dist) * speed;
+          ship.vy = (dy / dist) * speed;
+        } else {
+          ship.x = src.x;
+          ship.y = src.y;
+          ship.vx = 0;
+          ship.vy = 0;
+        }
+      } else {
+        this._signalLockIndex = -1;
+        ship.vx = 0;
+        ship.vy = 50;
+        EventBus.emit('ship:launched');
+      }
       this.fuel = Math.min(this.fuelMax, this.fuel + this.fuelRegenRate * dt);
       this._drawFuelBar();
       this._showFuelWarning(false);
       return;
     }
 
-    if (this.physics.ship.orbiting >= 0 || this.physics.ship.inserting) {
+    if (ship.orbiting >= 0 || ship.inserting) {
       this.fuel = Math.min(this.fuelMax, this.fuel + this.fuelRegenRate * dt);
       this._drawFuelBar();
       this._showFuelWarning(false);
@@ -356,9 +348,8 @@ export default class OrbitalSwitch {
     const fuelLv = (GameState.upgrades && GameState.upgrades.fuel) || 0;
     const thrustMult = 1 + engineLv * 0.2;      // 每级+20%推力
     const speedBonus = 1 + engineLv * 0.15;      // 每级+15%速度上限
-    this.fuelMax = 1.0 + fuelLv * 0.3;           // 每级+30%燃料容量
+    this.fuelMax = 1.0 + fuelLv * 0.3;
 
-    const ship = this.physics.ship;
     const fuelRatio = this.fuel / this.fuelMax;
     const effectiveThrust = this.thrustPower * (0.3 + fuelRatio * 0.7) * thrustMult;
     let ax = 0, ay = 0;
