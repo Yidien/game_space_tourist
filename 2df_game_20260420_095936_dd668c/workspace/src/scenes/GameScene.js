@@ -37,7 +37,15 @@ export default class GameScene extends Phaser.Scene {
     const entryPos = data && data.entryPos;
     const entryRetrofit = data && data.entryRetrofit;
 
+    // 保存虫洞中的金币（GameState.reset() 会清空）
+    const savedCredits = GameState.credits;
+
     GameState.reset();
+
+    // 如果从虫洞返回，恢复金币（进入前的金额 + 虫洞获取的金币）
+    if (returnFromWormhole) {
+      GameState.credits = savedCredits;
+    }
 
     // 如果从虫洞边缘弹回，恢复 lastDockedStation
     if (returnFromWormhole && edgeHit && lastDockedStation) {
@@ -359,6 +367,10 @@ export default class GameScene extends Phaser.Scene {
       ship.y = entryPos.y;
       ship.vx = 0;
       ship.vy = 0;
+    }
+    // 从虫洞返回时淡入
+    if (returnFromWormhole) {
+      this.cameras.main.fadeIn(800, 0, 0, 0);
     }
   }
 

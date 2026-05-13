@@ -88,7 +88,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
 
     // Prompt texts
     this._enterPrompt = this.add.text(
-      CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2,
+      CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 80,
       'E 探宝',
       {
         fontFamily: 'monospace',
@@ -132,14 +132,17 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._edgeHitText.setDepth(200);
     this._edgeHitText.setAlpha(0);
 
-    // 金币通知（屏幕上方）
+    // 金币通知（屏幕上方，使用相机中心确保始终居中）
+    const cam = this.cameras.main;
     this._goldNotif = this.add.text(
-      CANVAS_WIDTH / 2, 80, '',
+      cam.width / 2, 80, '',
       {
         fontFamily: 'monospace',
         fontSize: '22px',
         color: '#ffcc33',
         align: 'center',
+        stroke: '#000000',
+        strokeThickness: 3,
       }
     );
     this._goldNotif.setOrigin(0.5);
@@ -187,7 +190,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     GameState.inWormholeSpace = true;
 
     // 进入动画：从黑屏淡入
-    this.cameras.main.fadeIn(800, 5, 5, 16);
+    this.cameras.main.resetFX();
+    this.cameras.main.fadeIn(1000, 0, 0, 0);
   }
 
   /**
@@ -409,9 +413,9 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       // Exit wormhole — 退出动画淡出后回到原位
       EventBus.emit('wormhole:exit');
       GameState.inWormholeSpace = false;
-      // 退出动画
-      this.cameras.main.fadeOut(600, 5, 5, 16);
-      this.time.delayedCall(700, () => {
+      // 退出动画（纯黑淡出）
+      this.cameras.main.fadeOut(800, 0, 0, 0);
+      this.time.delayedCall(900, () => {
         this.scene.start(SCENE_GAME, {
           returnFromWormhole: true,
           entryPos: GameState.wormholeEntryPos,
@@ -518,7 +522,15 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     GameState.inWormholeSpace = false;
     this._edgeHitText.setAlpha(0);
     EventBus.emit('wormhole:exit', { edgeHit: true, lastDockedStation: this.lastDockedStation });
-    this.scene.start(SCENE_GAME, { returnFromWormhole: true, edgeHit: true, lastDockedStation: this.lastDockedStation });
+    // 退出动画（纯黑淡出）
+    this.cameras.main.fadeOut(600, 0, 0, 0);
+    this.time.delayedCall(700, () => {
+      this.scene.start(SCENE_GAME, {
+        returnFromWormhole: true,
+        edgeHit: true,
+        lastDockedStation: this.lastDockedStation,
+      });
+    });
   }
 
   /**
