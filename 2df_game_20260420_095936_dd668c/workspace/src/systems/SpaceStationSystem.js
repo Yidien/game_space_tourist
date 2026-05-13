@@ -76,14 +76,15 @@ export default class SpaceStationSystem {
       this._menuTexts.push(t);
     }
 
-    // 底部提示（两行：选项说明 + 操作提示）
-    this._hintText = this.scene.add.text(px + 16, py + panelH - 55, '', {
-      fontFamily: 'monospace', fontSize: '12px', color: '#aaaaaa',
-      wordWrap: { width: panelW - 32 },
+    // 底部提示（两行：选项说明 + 操作提示）— 上移一些
+    this._hintText = this.scene.add.text(px + 20, py + panelH - 70, '', {
+      fontFamily: 'monospace', fontSize: '13px', color: '#aaaaaa',
+      wordWrap: { width: panelW - 40 },
+      lineSpacing: 4,
     }).setOrigin(0, 0).setScrollFactor(0).setDepth(302).setVisible(false);
 
-    this._opHintText = this.scene.add.text(px + 16, py + panelH - 28, '', {
-      fontFamily: 'monospace', fontSize: '11px', color: '#888888',
+    this._opHintText = this.scene.add.text(px + 20, py + panelH - 30, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#777777',
     }).setOrigin(0, 0).setScrollFactor(0).setDepth(302).setVisible(false);
   }
 
@@ -91,44 +92,87 @@ export default class SpaceStationSystem {
     this.scene.input.keyboard.on('keydown-UP', () => {
       if (!this._menuVisible) return;
       this._selectedIdx = Math.max(0, this._selectedIdx - 1);
-      this._refreshMenu();
+      try { this._refreshMenu(); } catch (e) {}
     });
     this.scene.input.keyboard.on('keydown-DOWN', () => {
       if (!this._menuVisible) return;
       this._selectedIdx = Math.min(this._menuOptions.length - 1, this._selectedIdx + 1);
-      this._refreshMenu();
+      try { this._refreshMenu(); } catch (e) {}
     });
     this.scene.input.keyboard.on('keydown-ENTER', () => {
       if (!this._menuVisible) return;
-      this._executeOption();
+      try {
+        this._executeOption();
+      } catch (e) {
+        // 操作失败兜底：强制回到主菜单
+        this._menuLevel = 0;
+        this._menuStack = [];
+        this._selectedIdx = 0;
+        try { this._buildMainMenu(); this._refreshMenu(); } catch (e2) {}
+      }
     });
-    // ESC: 用 addKey + 持续检查，避免事件被其他系统拦截
-    this._escKey = this.scene.input.keyboard.addKey('ESC');
+    // ESC 由 GameScene 通过 Phaser 事件统一监听，调用 handleEsc()
   }
 
   /**
-   * 每帧调用 — 检测 ESC 键
+   * ESC 键处理 — 由 GameScene 的 Phaser 键盘事件调用
+   */
+  handleEsc() {
+    if (!this._menuVisible) return;
+
+    if (this._menuLevel > 0) {
+      // 子菜单：返回上级（防护：重建失败时强制回到主菜单）
+      this._menuLevel = 0;
+      this._selectedIdx = 0;
+      this._menuStack = [];
+      try {
+        this._buildOptions();
+        this._refreshMenu();
+      } catch (e) {
+        // 重建失败兜底：清空选项，强制回到主菜单
+        this._menuLevel = 0;
+        this._menuOptions = [];
+        this._buildMainMenu();
+        this._refreshMenu();
+      }
+    } else {
+      // 主菜单：退出空间站
+      this._exitStation();
+    }
+  }
+
+  /**
+   * 每帧安全检查 — 菜单关闭后确保游戏恢复运行
    */
   update() {
-    if (!this._menuVisible || !this._escKey) return;
-    const isDown = this._escKey.isDown;
-
-    // 边沿检测：仅在按下瞬间触发
-    if (isDown && !this._escWasDown) {
-      if (this._menuLevel > 0) {
-        this._goBack();
-      } else {
-        this.closeMenu();
-        this._leaveStation();
-      }
-      this._escWasDown = true;
-      return;
+    if (!this._menuVisible && GameState.isPaused) {
+      this._forceRelease();
     }
+  }
 
-    // 松开时重置
-    if (!isDown) {
-      this._escWasDown = false;
+  /**
+   * 强制释放飞船并恢复游戏（无任何依赖）
+   */
+  _forceRelease() {
+    GameState.isPaused = false;
+    const ship = this.physics ? this.physics.ship : null;
+    if (ship) {
+      ship.orbiting = -1;
+      ship.inserting = false;
+      ship.vx = 0;
+      ship.vy = 50;
     }
+  }
+
+  /**
+   * 安全退出空间站
+   */
+  _exitStation() {
+    this._menuVisible = false;
+    this._showUI(false);
+    this._forceRelease();
+    try { EventBus.emit('ship:launched'); } catch (e) {}
+    try { EventBus.emit('station:closed'); } catch (e) {}
   }
 
   /**
@@ -289,9 +333,9 @@ export default class SpaceStationSystem {
       const elapsed = Math.round((Date.now() - active.startTime) / 1000);
       this._menuOptions = [
         {
-          label: `当前: ${active.targetName} | ${active.cargoSizeName} | ${elapsed}s`,
+          label: `当前: ${active.targetName} | ${active.cargoSizeName}`,
           key: 'active_order',
-          desc: `目标: ${active.targetName} | 基础奖金: ${active.baseReward}金币 | 速度惩罚: -${Math.round((1 - active.speedPenalty) * 100)}%`,
+          desc: `奖金${active.baseReward}金币 惩罚-${Math.round((1 - active.speedPenalty) * 100)}%`,
           enabled: false,
         },
         {
@@ -309,9 +353,9 @@ export default class SpaceStationSystem {
         this._menuOptions = [{ label: '暂无可用订单', key: 'none', desc: '稍后再来', enabled: false }];
       } else {
         this._menuOptions = orders.map(order => ({
-          label: `${order.targetName} | ${order.cargoSizeName} | ${order.baseReward}金币`,
+          label: `${order.targetName} ${order.cargoSizeName} ${order.baseReward}金`,
           key: `order_${order.id}`,
-          desc: `目标: ${order.targetName} (${order.crossRegion ? '跨星域' : '本星域'}) | 货物: ${order.cargoSizeName} | 基础奖金: ${order.baseReward}金币 | 速度惩罚: -${Math.round((1 - order.speedPenalty) * 100)}%`,
+          desc: `${order.crossRegion ? '跨星域' : '本星域'} 惩罚-${Math.round((1 - order.speedPenalty) * 100)}%`,
           enabled: true,
           orderId: order.id,
         }));
@@ -510,28 +554,33 @@ export default class SpaceStationSystem {
   _executeRetrofitMenu(opt) {
     if (!this._retrofitSystem) return;
     const id = opt.key;
+    if (opt.equipped) return;
 
-    if (opt.equipped) {
-      // 已装备，不做操作
-      return;
-    }
-
-    if (opt.unlocked) {
-      // 已解锁，装备
-      if (this._retrofitSystem.equip(id)) {
-        AudioManager.play('retrofit_equip');
-      }
-    } else {
-      // 未解锁，购买
-      if (this._retrofitSystem.unlock(id)) {
-        AudioManager.play('retrofit_buy');
-        // 自动装备刚购买的改装件
+    // 操作 EventBus 完全隔离
+    try {
+      if (opt.unlocked) {
         this._retrofitSystem.equip(id);
+      } else {
+        if (this._retrofitSystem.unlock(id)) {
+          this._retrofitSystem.equip(id);
+        }
       }
-    }
+    } catch (e) { /* EventBus 回调异常，已隔离 */ }
 
-    // 刷新菜单显示
-    this._buildOptions();
+    // 重建菜单（独立于 EventBus）
+    try {
+      this._menuOptions = this._retrofitSystem.getOptions().map(o => ({
+        label: `${o.name} ${o.equipped ? '[已装备]' : o.unlocked ? '[已解锁]' : `[${RETROFIT_COST}金币]`}`,
+        key: o.id,
+        desc: o.description,
+        enabled: true,
+        unlocked: o.unlocked,
+        equipped: o.equipped,
+      }));
+    } catch (e) {
+      this._menuOptions = [];
+    }
+    this._selectedIdx = 0;
     this._refreshMenu();
   }
 

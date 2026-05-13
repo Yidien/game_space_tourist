@@ -13,19 +13,19 @@ export default class RetrofitSystem {
       {
         id: RETROFIT_TYPES.PROBE,
         name: '遗迹探针',
-        description: '安装古代信号探测器。可在星域中定位隐藏的古代信号源，入轨扫描获取金币奖励。信号源每 60 秒刷新。',
+        description: '探测古代信号源，扫描获取金币',
         cost: RETROFIT_COST,
       },
       {
         id: RETROFIT_TYPES.WORMHOLE,
         name: '虫洞探索器',
-        description: '安装空间波动探测器。可探测星域中随机出现的虫洞，进入虫洞空间探索宝藏。注意虫洞边缘的危险区域。',
+        description: '探测随机虫洞，探索宝藏空间',
         cost: RETROFIT_COST,
       },
       {
         id: RETROFIT_TYPES.CARGO,
         name: '货船',
-        description: '改装货舱系统。可在空间站接收跨星域货运订单，货物越大速度越慢但奖金越高。完成速度越快奖金越多。',
+        description: '接货运订单，跨星域配送赚金币',
         cost: RETROFIT_COST,
       },
     ];

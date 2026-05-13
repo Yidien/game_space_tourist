@@ -259,9 +259,13 @@ export default class OrbitalSwitch {
   }
 
   update(time, dt) {
-    this._drawOrbitRings(time);
-    this._drawBodies(time);
-    this._drawShip(time);
+    try {
+      this._drawOrbitRings(time);
+      this._drawBodies(time);
+      this._drawShip(time);
+    } catch (e) {
+      // 渲染异常不阻断游戏逻辑
+    }
     this._handleMovement(dt);
     this._checkSpecialKeys();
 

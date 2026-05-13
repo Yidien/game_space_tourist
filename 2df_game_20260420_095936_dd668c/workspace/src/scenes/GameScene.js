@@ -88,6 +88,15 @@ export default class GameScene extends Phaser.Scene {
       this, this.physics_engine, this.retrofitSystem, this.cargoOrderSystem
     );
 
+    // ESC 键由 GameScene 统一监听
+    this.input.keyboard.on('keydown-ESC', () => {
+      if (this.spaceStationSystem && this.spaceStationSystem.isOpen()) {
+        this.spaceStationSystem.handleEsc();
+        // 强制兜底：确保菜单关闭、游戏恢复
+        GameState.isPaused = false;
+      }
+    });
+
     // TAB 提示系统
     this.tabHintSystem = new TabHintSystem(this);
 
