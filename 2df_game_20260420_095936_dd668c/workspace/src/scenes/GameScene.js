@@ -318,7 +318,7 @@ export default class GameScene extends Phaser.Scene {
       if (GameState.currentRegion !== order.targetRegion || body.id !== order.targetBodyId) return;
       const ship = this.physics_engine.ship;
       // 动画时长：轻货1s，标准货2s，重货3s
-      const durationMap = { 1: 1.0, 2: 2.0, 3: 3.0 };
+      const durationMap = { 1: 3.0, 2: 6.0, 3: 9.0 };
       this._deliveryState = {
         bodyIdx: idx,
         startX: ship.x,
