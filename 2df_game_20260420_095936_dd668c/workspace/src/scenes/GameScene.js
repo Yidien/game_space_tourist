@@ -92,8 +92,10 @@ export default class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-ESC', () => {
       if (this.spaceStationSystem && this.spaceStationSystem.isOpen()) {
         this.spaceStationSystem.handleEsc();
-        // 强制兜底：确保菜单关闭、游戏恢复
-        GameState.isPaused = false;
+        // 只在真正退出空间站时才取消暂停（menuLevel 回到 0 但菜单仍开着不算退出）
+        if (!this.spaceStationSystem.isOpen()) {
+          GameState.isPaused = false;
+        }
       }
     });
 
@@ -309,24 +311,20 @@ export default class GameScene extends Phaser.Scene {
       GameState.addCredits(Math.round(bonus));
     });
 
-    // 入轨时自动检测货船交付 → 启动货物飞入动画
+    // 入轨时自动检测货船交付 → 等入轨稳定后再启动货物飞入动画
     this._unsubOrbitForDelivery = EventBus.on('ship:orbitStart', (idx) => {
       const body = this.physics_engine.bodies[idx];
       if (!body || !body.id) return;
       const order = GameState.activeOrder;
       if (!order) return;
       if (GameState.currentRegion !== order.targetRegion || body.id !== order.targetBodyId) return;
-      const ship = this.physics_engine.ship;
-      // 动画时长：轻货1s，标准货2s，重货3s
+      // 标记待交付，等入轨稳定后（ship.inserting === false）再启动动画
       const durationMap = { 1: 3.0, 2: 6.0, 3: 9.0 };
       this._deliveryState = {
         bodyIdx: idx,
-        startX: ship.x,
-        startY: ship.y,
-        cargoX: ship.x,
-        cargoY: ship.y,
+        waitingForOrbit: true,
         elapsed: 0,
-        duration: durationMap[order.cargoSize] || 2.0,
+        duration: durationMap[order.cargoSize] || 6.0,
         done: false,
         cargoSizeName: order.cargoSizeName,
       };
@@ -734,15 +732,29 @@ export default class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 卸货动画：货物从飞船位置飞入目标星球中心，完成后交付
+   * 卸货动画：入轨稳定后货物从飞船位置飞入目标星球中心
    */
   _updateDelivery(dt) {
     const ds = this._deliveryState;
     if (!ds || ds.done) return;
-    ds.elapsed += dt;
 
     const body = this.physics_engine.bodies[ds.bodyIdx];
     if (!body) { this._deliveryState = null; this._cargoGfx.clear(); return; }
+    const ship = this.physics_engine.ship;
+
+    // 等待入轨稳定（insertion 结束）
+    if (ds.waitingForOrbit) {
+      if (ship.inserting || ship.orbiting < 0) return;
+      // 入轨稳定，捕获飞船位置，正式启动动画
+      ds.waitingForOrbit = false;
+      ds.startX = ship.x;
+      ds.startY = ship.y;
+      ds.cargoX = ship.x;
+      ds.cargoY = ship.y;
+      ds.elapsed = 0;
+    }
+
+    ds.elapsed += dt;
 
     const t = Math.min(ds.elapsed / ds.duration, 1.0);
     // easeOutCubic — 先快后慢，货物飞入感更强
@@ -754,7 +766,6 @@ export default class GameScene extends Phaser.Scene {
 
     // 绘制货物方块
     const cam = this.cameras.main;
-    const ship = this.physics_engine.ship;
     const cx = ds.cargoX - (ship.x - cam.width / 2 / cam.zoom);
     const cy = ds.cargoY - (ship.y - cam.height / 2 / cam.zoom);
 
@@ -778,7 +789,6 @@ export default class GameScene extends Phaser.Scene {
     if (t >= 1.0) {
       ds.done = true;
       this._cargoGfx.clear();
-      // 粒子爆发效果
       if (this.particleFX) {
         this.particleFX.emitOrbitBurst(body.x, body.y);
       }

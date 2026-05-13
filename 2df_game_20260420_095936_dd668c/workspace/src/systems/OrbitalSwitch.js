@@ -459,11 +459,10 @@ export default class OrbitalSwitch {
     this.fuelLabel.setY(barY - 2);
     this.fuelLabel.setX(barX + barW + 8);
     this.fuelLabel.setFontSize('12px');
+    this.fuelLabel.setText(`燃料 ${Math.round(ratio * 100)}%`);
     if (this.fuel < 0.15) {
-      this.fuelLabel.setText(`燃料不足！ ${Math.round(ratio * 100)}%`);
       this.fuelLabel.setColor('#ff4422');
     } else {
-      this.fuelLabel.setText(`燃料 ${Math.round(ratio * 100)}%`);
       this.fuelLabel.setColor('#00ffaa');
     }
   }
@@ -475,8 +474,14 @@ export default class OrbitalSwitch {
 
       this._fuelWarnText.setText(isDepleted ? '· 燃料耗尽 ·' : '· 燃料不足 ·');
       this._fuelWarnText.setColor(isDepleted ? '#ff4444' : '#ff8844');
-      // 紧贴燃料条下方
-      this._fuelWarnText.setPosition(54, 86);
+      this._fuelWarnText.setFontSize('12px');
+      // 紧跟在燃料百分比文字后面
+      const barX = 14;
+      const barW = 80;
+      const labelX = barX + barW + 8;
+      // 估算燃料百分比文字宽度："燃料 100%" 大约 80px
+      this._fuelWarnText.setPosition(labelX + 82, 66);
+      this._fuelWarnText.setOrigin(0, 0);
       this._fuelWarnText.setAlpha(alpha);
     } else {
       this._fuelWarnText.setAlpha(0);
