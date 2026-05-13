@@ -132,24 +132,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._edgeHitText.setDepth(200);
     this._edgeHitText.setAlpha(0);
 
-    // 金币通知（屏幕上方，使用相机中心确保始终居中）
-    const cam = this.cameras.main;
-    this._goldNotif = this.add.text(
-      cam.width / 2, 80, '',
-      {
-        fontFamily: 'monospace',
-        fontSize: '22px',
-        color: '#ffcc33',
-        align: 'center',
-        stroke: '#000000',
-        strokeThickness: 3,
-      }
-    );
-    this._goldNotif.setOrigin(0.5);
-    this._goldNotif.setScrollFactor(0);
-    this._goldNotif.setDepth(300);
-    this._goldNotif.setAlpha(0);
-
     // Input
     this._eKey = this.input.keyboard.addKey('E');
     this._fKey = this.input.keyboard.addKey('F');
@@ -466,20 +448,20 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // Show reward notification
+      // Show reward notification — 用 _interactPrompt 显示（已知可用）
       if (this._interactPrompt) {
+        this._interactPrompt.setY(CANVAS_HEIGHT / 2 - 120);
+        this._interactPrompt.setFontSize('22px');
         this._interactPrompt.setText(`+${reward} 金币!`);
         this._interactPrompt.setColor('#ffcc33');
         this._interactPrompt.setAlpha(1);
       }
-      // 屏幕上方金币通知
-      if (this._goldNotif) {
-        this._goldNotif.setText(`+${reward} 金币`);
-        this._goldNotif.setAlpha(1);
-      }
-      this.time.delayedCall(1500, () => {
-        if (this._interactPrompt) this._interactPrompt.setAlpha(0);
-        if (this._goldNotif) this._goldNotif.setAlpha(0);
+      this.time.delayedCall(2000, () => {
+        if (this._interactPrompt) {
+          this._interactPrompt.setAlpha(0);
+          this._interactPrompt.setFontSize('16px');
+          this._interactPrompt.setY(CANVAS_HEIGHT / 2 - 60);
+        }
       });
     } catch (e) {
       this._collecting = false;
