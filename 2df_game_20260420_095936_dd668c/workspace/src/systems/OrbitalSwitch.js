@@ -722,6 +722,33 @@ export default class OrbitalSwitch {
         g.lineStyle(1, c, 0.2);
         g.lineBetween(bx, by, bx - body.radius * 2, by - body.radius * 1);
       }
+
+      // Signal source — orange beacon with pulse
+      if (body.type === BODY_TYPES.SIGNAL_SOURCE) {
+        const scanned = body._scanned;
+        const beaconColor = scanned ? 0x666666 : 0xff8844;
+        const beaconAlpha = scanned ? 0.3 : (0.6 + Math.sin(time * 0.005 + i * 2) * 0.3);
+        const pulseR = 10 + Math.sin(time * 0.004 + i * 1.5) * 5;
+
+        // Outer pulse ring
+        g.lineStyle(1.5, beaconColor, beaconAlpha * 0.4);
+        g.strokeCircle(bx, by, pulseR);
+
+        // Inner circle
+        g.lineStyle(2, beaconColor, beaconAlpha);
+        g.strokeCircle(bx, by, 5);
+
+        // Center dot
+        g.fillStyle(beaconColor, beaconAlpha);
+        g.fillCircle(bx, by, 2.5);
+
+        // Scanned cross-out
+        if (scanned) {
+          g.lineStyle(1, 0x666666, 0.5);
+          g.lineBetween(bx - 5, by - 5, bx + 5, by + 5);
+          g.lineBetween(bx - 5, by + 5, bx + 5, by - 5);
+        }
+      }
     }
   }
 

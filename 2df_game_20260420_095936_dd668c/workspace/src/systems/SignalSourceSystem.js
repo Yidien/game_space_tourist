@@ -25,6 +25,7 @@ export default class SignalSourceSystem {
     this.physics = physics;
 
     this.signalSources = [];
+    this._sourceBodyIndices = [];
     this.refreshTimer = 0;
     this._initialized = false;
 
@@ -53,20 +54,25 @@ export default class SignalSourceSystem {
     this._scanGfx = scene.add.graphics();
     this._scanGfx.setDepth(10);
 
-    // 切换改装件时重新初始化
+    // 切换改装件时重新初始化（信号源保留在物理体中，只是重置虚拟数据）
     EventBus.on('retrofit:changed', () => {
+      this._initialized = false;
+      this.signalSources = [];
+      this._sourceBodyIndices = [];
       if (GameState.equippedRetrofit === RETROFIT_TYPES.PROBE) {
-        this._initialized = false;
         this._initSources();
       }
     });
   }
 
-  /** 初始化信号源（纯虚拟，不碰 physics.bodies） */
+  /**
+   * 初始化信号源：追加到 physics.bodies 末尾（不破坏已有索引），记录索引
+   */
   _initSources() {
     if (this._initialized) return;
     this._initialized = true;
     this.signalSources = [];
+    this._sourceBodyIndices = [];
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
 
     const bodies = this.physics.bodies;
@@ -90,28 +96,52 @@ export default class SignalSourceSystem {
         x, y, active: true, scanned: false, scanProgress: 0,
         pulsePhase: Math.random() * Math.PI * 2,
       });
+
+      // 追加物理体到末尾，记录索引
+      const bodyIdx = bodies.length;
+      this._sourceBodyIndices.push(bodyIdx);
+      bodies.push({
+        x, y, mass: 5, type: 'signal_source', radius: 3,
+        orbitRadii: [15, 25], vx: 0, vy: 0,
+        id: `signal_${i}`, _signalIndex: i,
+      });
     }
   }
 
-  /** 刷新：只改坐标 + 释放正在扫描的飞船 */
+  /**
+   * 刷新：原地更新坐标（绝不增删物理体），同步释放入轨飞船
+   */
   _refreshSources() {
+    // 释放正在入轨/扫描信号源的飞船
     const ship = this.physics.ship;
     if (ship && this._scanning) {
       this._scanning = false;
       this._scanProgress = 0;
       this._scanTargetIndex = -1;
     }
+    // 如果飞船正在环绕信号源，释放它
+    if (ship && ship.orbiting >= 0) {
+      const orbBody = this.physics.bodies[ship.orbiting];
+      if (orbBody && orbBody.type === 'signal_source') {
+        ship.orbiting = -1;
+        ship.inserting = false;
+        ship.vx = 0;
+        ship.vy = 0;
+      }
+    }
 
     const bodies = this.physics.bodies;
     const W = WORLD_SIZE;
 
-    for (const src of this.signalSources) {
+    for (let i = 0; i < this.signalSources.length; i++) {
+      const src = this.signalSources[i];
       let x, y, valid, attempts = 0;
       do {
         x = (Math.random() - 0.5) * W * 0.8;
         y = (Math.random() - 0.5) * W * 0.8;
         valid = true;
         for (const body of bodies) {
+          if (body.type === 'signal_source') continue;
           const dx = wrapDelta(body.x - x);
           const dy = wrapDelta(body.y - y);
           if (dx * dx + dy * dy < 150 * 150) { valid = false; break; }
@@ -119,13 +149,36 @@ export default class SignalSourceSystem {
         attempts++;
       } while (!valid && attempts < 50);
 
+      // 同步更新坐标
       src.x = x;
       src.y = y;
       src.active = true;
       src.scanned = false;
       src.scanProgress = 0;
+
+      if (i < this._sourceBodyIndices.length) {
+        const body = bodies[this._sourceBodyIndices[i]];
+        if (body) { body.x = x; body.y = y; body._scanned = false; }
+      }
     }
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
+  }
+
+  /** 清除虚拟数据（不碰物理体，不破坏索引） */
+  _clearSources() {
+    this.signalSources = [];
+    this._sourceBodyIndices = [];
+    this._initialized = false;
+    this._scanning = false;
+    this._scanProgress = 0;
+    this._scanTargetIndex = -1;
+    this._arrowAlpha = 0;
+    this._arrowTimer = 0;
+    this.refreshTimer = 0;
+    this._arrowGfx.clear();
+    this._pulseGfx.clear();
+    this._scanGfx.clear();
+    this._hudText.setAlpha(0);
   }
 
   update(dt, time) {
