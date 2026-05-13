@@ -199,6 +199,9 @@ export default class GameScene extends Phaser.Scene {
       { fontFamily: 'monospace', fontSize: '16px', color: '#ffcc33' }
     ).setOrigin(0.5).setScrollFactor(0).setDepth(100).setAlpha(0);
 
+    // 货物动画专用图层
+    this._cargoGfx = this.add.graphics().setDepth(99);
+
     this.ruinCounter = this.add.text(
       this.cameras.main.width - 14, 10, '',
       { fontFamily: 'monospace', fontSize: '13px', color: '#ff8844' }
@@ -306,21 +309,26 @@ export default class GameScene extends Phaser.Scene {
       GameState.addCredits(Math.round(bonus));
     });
 
-    // 入轨时自动检测货船交付 → 启动卸货动画
+    // 入轨时自动检测货船交付 → 启动货物飞入动画
     this._unsubOrbitForDelivery = EventBus.on('ship:orbitStart', (idx) => {
       const body = this.physics_engine.bodies[idx];
       if (!body || !body.id) return;
       const order = GameState.activeOrder;
       if (!order) return;
       if (GameState.currentRegion !== order.targetRegion || body.id !== order.targetBodyId) return;
-      // 启动卸货动画：飞船滑向星球中心
+      const ship = this.physics_engine.ship;
+      // 动画时长：轻货1s，标准货2s，重货3s
+      const durationMap = { 1: 1.0, 2: 2.0, 3: 3.0 };
       this._deliveryState = {
         bodyIdx: idx,
-        bodyX: body.x,
-        bodyY: body.y,
+        startX: ship.x,
+        startY: ship.y,
+        cargoX: ship.x,
+        cargoY: ship.y,
         elapsed: 0,
-        duration: 1.5,
+        duration: durationMap[order.cargoSize] || 2.0,
         done: false,
+        cargoSizeName: order.cargoSizeName,
       };
     });
 
@@ -726,34 +734,60 @@ export default class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 卸货运画：飞船平滑滑向目标星球中心，完成后交付
+   * 卸货动画：货物从飞船位置飞入目标星球中心，完成后交付
    */
   _updateDelivery(dt) {
     const ds = this._deliveryState;
     if (!ds || ds.done) return;
     ds.elapsed += dt;
-    const ship = this.physics_engine.ship;
+
     const body = this.physics_engine.bodies[ds.bodyIdx];
-    if (!body) { this._deliveryState = null; return; }
+    if (!body) { this._deliveryState = null; this._cargoGfx.clear(); return; }
 
     const t = Math.min(ds.elapsed / ds.duration, 1.0);
-    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    ship.x = ship.x + (body.x - ship.x) * ease * 0.08;
-    ship.y = ship.y + (body.y - ship.y) * ease * 0.08;
-    ship.vx *= 0.9;
-    ship.vy *= 0.9;
+    // easeOutCubic — 先快后慢，货物飞入感更强
+    const ease = 1 - Math.pow(1 - t, 3);
+
+    // 货物位置：从飞船初始位置飞向星球当前位置
+    ds.cargoX = ds.startX + (body.x - ds.startX) * ease;
+    ds.cargoY = ds.startY + (body.y - ds.startY) * ease;
+
+    // 绘制货物方块
+    const cam = this.cameras.main;
+    const ship = this.physics_engine.ship;
+    const cx = ds.cargoX - (ship.x - cam.width / 2 / cam.zoom);
+    const cy = ds.cargoY - (ship.y - cam.height / 2 / cam.zoom);
+
+    this._cargoGfx.clear();
+    // 拖尾残影
+    if (t < 0.9) {
+      this._cargoGfx.fillStyle(0xffcc33, 0.15 * (1 - t));
+      this._cargoGfx.fillRect(cx - 5, cy - 5, 10, 10);
+    }
+    // 主体方块
+    const pulse = 1 + Math.sin(ds.elapsed * 12) * 0.15;
+    const s = 6 * pulse;
+    this._cargoGfx.fillStyle(0xcc8844, 1);
+    this._cargoGfx.fillRect(cx - s, cy - s, s * 2, s * 2);
+    this._cargoGfx.lineStyle(1, 0xffcc33, 0.8);
+    this._cargoGfx.strokeRect(cx - s, cy - s, s * 2, s * 2);
+    // 标签
+    this._cargoGfx.fillStyle(0xffcc33, 0.7);
+    this._cargoGfx.fillRect(cx - 2, cy - 8, 4, 4);
 
     if (t >= 1.0) {
-      ship.x = body.x;
-      ship.y = body.y;
-      ship.vx = 0;
-      ship.vy = 0;
       ds.done = true;
+      this._cargoGfx.clear();
+      // 粒子爆发效果
+      if (this.particleFX) {
+        this.particleFX.emitOrbitBurst(body.x, body.y);
+      }
       const result = this.cargoOrderSystem.checkDelivery(GameState.currentRegion, body.id);
       if (result) {
         this._showNotification(`运输完成！+${result.reward}金币`);
       }
       this._deliveryState = null;
+      // 解除入轨，弹出发射
       ship.orbiting = -1;
       ship.inserting = false;
       ship.vy = 50;
