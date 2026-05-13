@@ -726,6 +726,10 @@ export default class GameScene extends Phaser.Scene {
       const elapsed = Math.round((Date.now() - activeOrder.startTime) / 1000);
       this._orderHudText.setText(`订单: ${activeOrder.targetName} | ${activeOrder.cargoSizeName} | ${elapsed}s`);
       this._orderHudText.setAlpha(1);
+    } else if (equipped === 'wormhole') {
+      const countdown = Math.ceil(this.wormholeSystem.getRefreshCountdown());
+      this._orderHudText.setText(`虫洞 刷新 ${countdown}s | E指引 | F进入`);
+      this._orderHudText.setAlpha(1);
     } else {
       this._orderHudText.setAlpha(0);
     }
