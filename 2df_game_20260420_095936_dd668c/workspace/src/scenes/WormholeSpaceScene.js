@@ -450,11 +450,23 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // Show reward notification — 每帧由 _drawInteractPrompt 绘制（与"采集中..."相同流程）
-      this._rewardAmount = reward;
-      this._rewardDisplaying = true;
-      this.time.delayedCall(2000, () => {
-        this._rewardDisplaying = false;
+      // Show reward notification — 直接创建临时文字，绕过所有现有文字系统
+      const cam = this.cameras.main;
+      const rewardText = this.add.text(
+        cam.width / 2, cam.height / 2 - 100,
+        `+${reward} 金币!`,
+        { fontFamily: 'monospace', fontSize: '24px', color: '#ffcc33', align: 'center' }
+      );
+      rewardText.setOrigin(0.5);
+      rewardText.setScrollFactor(0);
+      rewardText.setDepth(500);
+      // 2秒后淡出并销毁
+      this.tweens.add({
+        targets: rewardText,
+        alpha: 0,
+        duration: 2000,
+        ease: 'Power2',
+        onComplete: () => { rewardText.destroy(); },
       });
     } catch (e) {
       this._collecting = false;
