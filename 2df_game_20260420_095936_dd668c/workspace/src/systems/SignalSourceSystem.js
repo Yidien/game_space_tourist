@@ -28,6 +28,7 @@ export default class SignalSourceSystem {
 
     // Signal source data: virtual objects (not added to physics.bodies)
     this.signalSources = [];
+    this._sourceBodyIndices = [];
     this.refreshTimer = 0;
     this._initialized = false;
 
@@ -70,19 +71,19 @@ export default class SignalSourceSystem {
     this._unsub = EventBus.on('retrofit:changed', (id) => {
       if (id === RETROFIT_TYPES.PROBE) {
         this._initSources();
-      } else {
-        this._clearSources();
       }
+      // 换其他装备时不清除信号源，避免破坏天体索引
     });
   }
 
   /**
-   * Initialize signal source positions (random, away from existing bodies).
+   * 初始化信号源位置并加入物理引擎（只追加到末尾，不破坏已有索引）
    */
   _initSources() {
     if (this._initialized) return;
     this._initialized = true;
     this.signalSources = [];
+    this._sourceBodyIndices = [];
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
 
     const bodies = this.physics.bodies;
@@ -113,14 +114,71 @@ export default class SignalSourceSystem {
         scanProgress: 0,
         pulsePhase: Math.random() * Math.PI * 2,
       });
+
+      // 追加到末尾，记录索引（不破坏已有天体的索引）
+      const idx = bodies.length;
+      this._sourceBodyIndices.push(idx);
+      bodies.push({
+        x, y,
+        mass: 0,
+        type: 'signal_source',
+        radius: 3,
+        orbitRadii: [15, 25],
+        vx: 0, vy: 0,
+        id: `signal_${i}`,
+        _signalIndex: i,
+      });
     }
   }
 
   /**
-   * Clear all signal sources.
+   * 刷新信号源位置（只更新坐标，不增删物理体）
+   */
+  _refreshSources() {
+    const bodies = this.physics.bodies;
+    const W = WORLD_SIZE;
+
+    for (let i = 0; i < this.signalSources.length; i++) {
+      const src = this.signalSources[i];
+      let x, y, valid;
+      let attempts = 0;
+      do {
+        x = (Math.random() - 0.5) * W * 0.8;
+        y = (Math.random() - 0.5) * W * 0.8;
+        valid = true;
+        for (const body of bodies) {
+          if (body.type === 'signal_source') continue;
+          const dx = wrapDelta(body.x - x);
+          const dy = wrapDelta(body.y - y);
+          if (dx * dx + dy * dy < 150 * 150) {
+            valid = false;
+            break;
+          }
+        }
+        attempts++;
+      } while (!valid && attempts < 50);
+
+      src.x = x;
+      src.y = y;
+      src.active = true;
+      src.scanned = false;
+      src.scanProgress = 0;
+
+      // 同步更新物理体位置
+      if (i < this._sourceBodyIndices.length) {
+        const body = bodies[this._sourceBodyIndices[i]];
+        if (body) { body.x = x; body.y = y; }
+      }
+    }
+    this.refreshTimer = SIGNAL_SOURCE_REFRESH;
+  }
+
+  /**
+   * 清除信号源状态（不移除物理体，避免破坏索引）
    */
   _clearSources() {
     this.signalSources = [];
+    this._sourceBodyIndices = [];
     this._initialized = false;
     this._scanning = false;
     this._scanProgress = 0;
@@ -132,15 +190,6 @@ export default class SignalSourceSystem {
     this._pulseGfx.clear();
     this._scanGfx.clear();
     this._hudText.setAlpha(0);
-  }
-
-  _refreshSources() {
-    this.signalSources = [];
-    this._initialized = false;
-    this._scanning = false;
-    this._scanProgress = 0;
-    this._scanTargetIndex = -1;
-    this._initSources();
   }
 
   /**
