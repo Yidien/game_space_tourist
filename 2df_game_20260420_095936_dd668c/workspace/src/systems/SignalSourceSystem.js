@@ -1,12 +1,8 @@
 import EventBus from '../core/EventBus.js';
 import GameState from '../core/GameState.js';
 import {
-  SIGNAL_SOURCE_COUNT,
-  SIGNAL_SOURCE_REFRESH,
-  SIGNAL_SCAN_TIME,
-  SIGNAL_REWARD,
-  WORLD_SIZE,
-  RETROFIT_TYPES,
+  SIGNAL_SOURCE_COUNT, SIGNAL_SOURCE_REFRESH, SIGNAL_SCAN_TIME,
+  SIGNAL_REWARD, WORLD_SIZE, RETROFIT_TYPES,
 } from '../core/Constants.js';
 
 function wrapDelta(d) {
@@ -16,8 +12,8 @@ function wrapDelta(d) {
 }
 
 /**
- * SignalSourceSystem — 虚拟信号源（不加入 physics.bodies，避免破坏天体索引）
- * 装备探针后激活，刷新时只更新坐标，不增删物理体。
+ * SignalSourceSystem — 遗迹信号源（完全独立，不碰 physics.bodies）
+ * 装备探针后激活，按 E 探测方向，靠近自动扫描。
  */
 export default class SignalSourceSystem {
   constructor(scene, physics) {
@@ -25,54 +21,48 @@ export default class SignalSourceSystem {
     this.physics = physics;
 
     this.signalSources = [];
-    this._sourceBodyIndices = [];
-    this.refreshTimer = 0;
     this._initialized = false;
+    this.refreshTimer = 0;
+    this._scanning = false;
+    this._scanProgress = 0;
+    this._scanTargetIndex = -1;
 
     this._eKey = scene.input.keyboard.addKey('E');
     this._eWasDown = false;
 
     this._arrowGfx = scene.add.graphics();
-    this._arrowGfx.setScrollFactor(0);
-    this._arrowGfx.setDepth(140);
+    this._arrowGfx.setScrollFactor(0).setDepth(140);
     this._arrowAlpha = 0;
     this._arrowTimer = 0;
-    this._arrowDuration = 3;
     this._arrowTarget = null;
 
-    this._scanning = false;
-    this._scanProgress = 0;
-    this._scanTargetIndex = -1;
+    this._pulseGfx = scene.add.graphics();
+    this._pulseGfx.setDepth(3);
+
+    this._scanGfx = scene.add.graphics();
+    this._scanGfx.setDepth(10);
 
     this._hudText = scene.add.text(14, 120, '', {
       fontFamily: 'monospace', fontSize: '12px', color: '#ff8844',
     });
     this._hudText.setScrollFactor(0).setDepth(100).setAlpha(0);
 
-    this._pulseGfx = scene.add.graphics();
-    this._pulseGfx.setDepth(3);
-    this._scanGfx = scene.add.graphics();
-    this._scanGfx.setDepth(10);
-
-    // 切换改装件时重新初始化（信号源保留在物理体中，只是重置虚拟数据）
     EventBus.on('retrofit:changed', () => {
       this._initialized = false;
       this.signalSources = [];
-      this._sourceBodyIndices = [];
+      this._scanning = false;
+      this._scanProgress = 0;
+      this._scanTargetIndex = -1;
       if (GameState.equippedRetrofit === RETROFIT_TYPES.PROBE) {
         this._initSources();
       }
     });
   }
 
-  /**
-   * 初始化信号源：追加到 physics.bodies 末尾（不破坏已有索引），记录索引
-   */
   _initSources() {
     if (this._initialized) return;
     this._initialized = true;
     this.signalSources = [];
-    this._sourceBodyIndices = [];
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
 
     const bodies = this.physics.bodies;
@@ -96,52 +86,26 @@ export default class SignalSourceSystem {
         x, y, active: true, scanned: false, scanProgress: 0,
         pulsePhase: Math.random() * Math.PI * 2,
       });
-
-      // 追加物理体到末尾，记录索引
-      const bodyIdx = bodies.length;
-      this._sourceBodyIndices.push(bodyIdx);
-      bodies.push({
-        x, y, mass: 5, type: 'signal_source', radius: 3,
-        orbitRadii: [15, 25], vx: 0, vy: 0,
-        id: `signal_${i}`, _signalIndex: i,
-      });
     }
   }
 
-  /**
-   * 刷新：原地更新坐标（绝不增删物理体），同步释放入轨飞船
-   */
   _refreshSources() {
-    // 释放正在入轨/扫描信号源的飞船
-    const ship = this.physics.ship;
-    if (ship && this._scanning) {
+    if (this._scanning) {
       this._scanning = false;
       this._scanProgress = 0;
       this._scanTargetIndex = -1;
-    }
-    // 如果飞船正在环绕信号源，释放它
-    if (ship && ship.orbiting >= 0) {
-      const orbBody = this.physics.bodies[ship.orbiting];
-      if (orbBody && orbBody.type === 'signal_source') {
-        ship.orbiting = -1;
-        ship.inserting = false;
-        ship.vx = 0;
-        ship.vy = 0;
-      }
     }
 
     const bodies = this.physics.bodies;
     const W = WORLD_SIZE;
 
-    for (let i = 0; i < this.signalSources.length; i++) {
-      const src = this.signalSources[i];
+    for (const src of this.signalSources) {
       let x, y, valid, attempts = 0;
       do {
         x = (Math.random() - 0.5) * W * 0.8;
         y = (Math.random() - 0.5) * W * 0.8;
         valid = true;
         for (const body of bodies) {
-          if (body.type === 'signal_source') continue;
           const dx = wrapDelta(body.x - x);
           const dy = wrapDelta(body.y - y);
           if (dx * dx + dy * dy < 150 * 150) { valid = false; break; }
@@ -149,36 +113,13 @@ export default class SignalSourceSystem {
         attempts++;
       } while (!valid && attempts < 50);
 
-      // 同步更新坐标
       src.x = x;
       src.y = y;
       src.active = true;
       src.scanned = false;
       src.scanProgress = 0;
-
-      if (i < this._sourceBodyIndices.length) {
-        const body = bodies[this._sourceBodyIndices[i]];
-        if (body) { body.x = x; body.y = y; body._scanned = false; }
-      }
     }
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
-  }
-
-  /** 清除虚拟数据（不碰物理体，不破坏索引） */
-  _clearSources() {
-    this.signalSources = [];
-    this._sourceBodyIndices = [];
-    this._initialized = false;
-    this._scanning = false;
-    this._scanProgress = 0;
-    this._scanTargetIndex = -1;
-    this._arrowAlpha = 0;
-    this._arrowTimer = 0;
-    this.refreshTimer = 0;
-    this._arrowGfx.clear();
-    this._pulseGfx.clear();
-    this._scanGfx.clear();
-    this._hudText.setAlpha(0);
   }
 
   update(dt, time) {
@@ -197,7 +138,7 @@ export default class SignalSourceSystem {
       if (this.refreshTimer <= 0) this._refreshSources();
     }
 
-    this._checkOrbitScan(dt, time);
+    this._checkOrbitScan(dt);
 
     const eDown = this._eKey.isDown;
     if (eDown && !this._eWasDown) this._onDetectPress();
@@ -206,11 +147,11 @@ export default class SignalSourceSystem {
     if (this._arrowTimer > 0) {
       this._arrowTimer -= dt;
       this._arrowAlpha = Math.min(1, this._arrowTimer / 0.5);
-      if (this._arrowTimer <= 0) this._arrowAlpha = 0;
+      if (this._arrowTimer <= 0) { this._arrowAlpha = 0; this._arrowTarget = null; }
     }
 
     this._drawPulseAnimations(time);
-    this._arrowGfx.clear();
+    this._drawArrow();
     this._drawScanProgress(time);
 
     const secs = Math.ceil(this.refreshTimer);
@@ -272,7 +213,7 @@ export default class SignalSourceSystem {
       if (dist < nearestDist) { nearestDist = dist; nearestSrc = src; }
     }
     if (nearestSrc) {
-      this._arrowTimer = this._arrowDuration;
+      this._arrowTimer = 3;
       this._arrowTarget = nearestSrc;
       EventBus.emit('signal:detect');
     }
@@ -294,19 +235,46 @@ export default class SignalSourceSystem {
     }
   }
 
+  _drawArrow() {
+    this._arrowGfx.clear();
+    if (!this._arrowTarget || this._arrowAlpha <= 0) return;
+    const ship = this.physics.ship;
+    if (!ship) return;
+
+    const src = this._arrowTarget;
+    const dx = wrapDelta(src.x - ship.x);
+    const dy = wrapDelta(src.y - ship.y);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 20) return;
+
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const len = 15;
+    const px = ship.x + nx * len;
+    const py = ship.y + ny * len;
+    const a = this._arrowAlpha;
+
+    this._arrowGfx.lineStyle(2, 0xff8844, a);
+    this._arrowGfx.lineBetween(ship.x, ship.y, px, py);
+
+    const ha = Math.atan2(ny, nx);
+    this._arrowGfx.lineBetween(px, py, px + Math.cos(ha + 2.5) * 5, py + Math.sin(ha + 2.5) * 5);
+    this._arrowGfx.lineBetween(px, py, px + Math.cos(ha - 2.5) * 5, py + Math.sin(ha - 2.5) * 5);
+  }
+
   _drawScanProgress(time) {
     this._scanGfx.clear();
     if (!this._scanning || this._scanTargetIndex < 0) return;
     const src = this.signalSources[this._scanTargetIndex];
     if (!src) return;
     const progress = Math.min(src.scanProgress, 1);
-    const radius = 30;
+    const r = 30;
     this._scanGfx.lineStyle(3, 0x333333, 0.5);
-    this._scanGfx.strokeCircle(src.x, src.y, radius);
+    this._scanGfx.strokeCircle(src.x, src.y, r);
     const endAngle = -Math.PI / 2 + progress * Math.PI * 2;
     this._scanGfx.lineStyle(3, 0xff8844, 0.9);
     this._scanGfx.beginPath();
-    this._scanGfx.arc(src.x, src.y, radius, -Math.PI / 2, endAngle, false);
+    this._scanGfx.arc(src.x, src.y, r, -Math.PI / 2, endAngle, false);
     this._scanGfx.strokePath();
   }
 
@@ -315,7 +283,6 @@ export default class SignalSourceSystem {
   }
 
   destroy() {
-    if (this._unsub) this._unsub();
     this._arrowGfx.destroy();
     this._pulseGfx.destroy();
     this._scanGfx.destroy();
