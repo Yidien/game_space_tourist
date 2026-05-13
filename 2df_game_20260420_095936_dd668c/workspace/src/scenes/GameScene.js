@@ -171,7 +171,7 @@ export default class GameScene extends Phaser.Scene {
     // 宝藏收集音效
     this._unsubTreasureCollect = EventBus.on('treasure:collected', (data) => {
       AudioManager.play('treasure_collect');
-      this._showNotification(`宝藏发现！+${data.reward}金币`);
+      if (this.physics_engine) this._showNotification(`宝藏发现！+${data.reward}金币`);
     });
 
     // HUD — 1080x800 layout
@@ -228,17 +228,19 @@ export default class GameScene extends Phaser.Scene {
 
     // Event listeners — visuals + audio
     this._unsubOrbitStart = EventBus.on('ship:orbitStart', (idx) => {
+      if (!this.physics_engine) return;
       const body = this.physics_engine.bodies[idx];
       if (body) this._showNotification(`进入轨道: ${body.type}`);
       AudioManager.play('orbit_start');
-      this.particleFX.emitOrbitBurst(this.physics_engine.ship.x, this.physics_engine.ship.y);
+      this.particleFX?.emitOrbitBurst(this.physics_engine.ship.x, this.physics_engine.ship.y);
     });
 
     this._unsubLaunched = EventBus.on('ship:launched', () => {
+      if (!this.physics_engine) return;
       this._showNotification('发射!');
       AudioManager.play('launch');
       AudioManager.setAmbientVolume(0.04, 1.0);
-      this.particleFX.emitLaunchBurst(this.physics_engine.ship.x, this.physics_engine.ship.y);
+      this.particleFX?.emitLaunchBurst(this.physics_engine.ship.x, this.physics_engine.ship.y);
     });
 
     // 停靠星门/星轨时静音
@@ -251,10 +253,11 @@ export default class GameScene extends Phaser.Scene {
     });
 
     this._unsubRuinScanned = EventBus.on('ruin:scanned', () => {
+      if (!this.physics_engine) return;
       this._showNotification('遗迹已解析！');
       AudioManager.play('ruin_complete');
       const ship = this.physics_engine.ship;
-      this.particleFX.emitRuinSparkle(ship.x, ship.y);
+      this.particleFX?.emitRuinSparkle(ship.x, ship.y);
     });
 
     this._unsubProbe = EventBus.on('probe:deployed', () => {
@@ -313,6 +316,7 @@ export default class GameScene extends Phaser.Scene {
 
     // 入轨时自动检测货船交付 → 等入轨稳定后再启动货物飞入动画
     this._unsubOrbitForDelivery = EventBus.on('ship:orbitStart', (idx) => {
+      if (!this.physics_engine) return;
       const body = this.physics_engine.bodies[idx];
       if (!body || !body.id) return;
       const order = GameState.activeOrder;
