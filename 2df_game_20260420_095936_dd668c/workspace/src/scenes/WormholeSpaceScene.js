@@ -450,17 +450,19 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // 金币通知 — 设置标志，由 _drawInteractPrompt 每帧绘制
-      this._rewardAmount = reward;
-      this._rewardDisplaying = true;
-      console.log('[WORMHOLE] treasure collected! reward:', reward, '_rewardDisplaying:', this._rewardDisplaying);
-      // 同时直接设置 _interactPrompt（双保险）
-      this._interactPrompt.setText(`+${reward} 金币!`);
-      this._interactPrompt.setColor('#ffcc33');
-      this._interactPrompt.setAlpha(1);
-      console.log('[WORMHOLE] _interactPrompt text set, alpha:', this._interactPrompt.alpha);
-      this.time.delayedCall(2000, () => {
-        this._rewardDisplaying = false;
+      // 金币通知 — 创建独立文字对象（最彻底的方式）
+      const rewardText = this.add.text(
+        CANVAS_WIDTH / 2, 100,
+        `+${reward} 金币!`,
+        { fontFamily: 'monospace', fontSize: '28px', color: '#ff0000', align: 'center' }
+      );
+      rewardText.setOrigin(0.5);
+      rewardText.setScrollFactor(0);
+      rewardText.setDepth(9999);
+      console.log('[WORMHOLE] rewardText created:', rewardText.text, 'depth:', rewardText.depth, 'alpha:', rewardText.alpha);
+      this.time.delayedCall(3000, () => {
+        console.log('[WORMHOLE] rewardText destroying');
+        rewardText.destroy();
       });
     } catch (e) {
       this._collecting = false;
