@@ -303,13 +303,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     // Collection update
     if (this._collecting) {
       this._collectProgress += dt;
-      // DEBUG: 直接在屏幕上显示采集进度
-      if (this._enterPrompt) {
-        this._enterPrompt.setText(`采集中 ${this._collectProgress.toFixed(1)} / ${WORMHOLE_TREASURE_SEARCH_TIME}`);
-        this._enterPrompt.setColor('#ffcc33');
-        this._enterPrompt.setAlpha(1);
-      }
-      if (this._collectProgress >= WORMHOLE_TREASURE_SEARCH_TIME) {
+      if (this._collectProgress >= WORMHOLE_TREASURE_SEARCH_TIME - 0.1) {
         this._onTreasureCollected();
       }
     }
