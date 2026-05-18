@@ -85,6 +85,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._collecting = false;
     this._collectProgress = 0;
     this._collectTargetIndex = -1;
+    this._rewardDisplaying = false;
+    this._rewardAmount = 0;
 
     // Prompt texts
     this._enterPrompt = this.add.text(
@@ -448,18 +450,15 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // 金币通知 — 复用 _enterPrompt（"E 探宝"文字，此时已淡出，正好闲置）
-      this._enterPrompt.setText(`+${reward} 金币!`);
-      this._enterPrompt.setColor('#ffcc33');
-      this._enterPrompt.setFontSize('22px');
-      this._enterPrompt.setAlpha(1);
+      // 金币通知 — 设置标志，由 _drawInteractPrompt 每帧绘制
+      this._rewardAmount = reward;
+      this._rewardDisplaying = true;
+      // 同时直接设置 _interactPrompt（双保险）
+      this._interactPrompt.setText(`+${reward} 金币!`);
+      this._interactPrompt.setColor('#ffcc33');
+      this._interactPrompt.setAlpha(1);
       this.time.delayedCall(2000, () => {
-        if (this._enterPrompt) {
-          this._enterPrompt.setAlpha(0);
-          this._enterPrompt.setFontSize('16px');
-          this._enterPrompt.setColor('#888899');
-          this._enterPrompt.setText('E 探宝');
-        }
+        this._rewardDisplaying = false;
       });
     } catch (e) {
       this._collecting = false;
@@ -769,6 +768,14 @@ export default class WormholeSpaceScene extends Phaser.Scene {
    * Draw interact prompt (F for treasure/exit).
    */
   _drawInteractPrompt() {
+    // 金币奖励显示 — 每帧由 _drawInteractPrompt 绘制（与"采集中..."完全相同流程）
+    if (this._rewardDisplaying) {
+      this._interactPrompt.setText(`+${this._rewardAmount} 金币!`);
+      this._interactPrompt.setColor('#ffcc33');
+      this._interactPrompt.setAlpha(1);
+      return;
+    }
+
     // Check exit proximity
     const edx = this.exitWormhole.x - this.ship.x;
     const edy = this.exitWormhole.y - this.ship.y;
