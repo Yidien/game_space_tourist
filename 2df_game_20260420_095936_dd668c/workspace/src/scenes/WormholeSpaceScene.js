@@ -145,30 +145,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._leftKey = this.input.keyboard.addKey('LEFT');
     this._rightKey = this.input.keyboard.addKey('RIGHT');
 
-    // 金币通知文字（与 GameScene._showNotification 相同模式）
-    this._rewardNotifText = this.add.text(
-      CANVAS_WIDTH / 2, 65, '',
-      { fontFamily: 'monospace', fontSize: '16px', color: '#ffcc33', align: 'center' }
-    );
-    this._rewardNotifText.setOrigin(0.5);
-    this._rewardNotifText.setScrollFactor(0);
-    this._rewardNotifText.setDepth(500);
-    this._rewardNotifText.setAlpha(0);
-
-    // 采集完成事件 — 与音效同时显示通知
-    this._unsubTreasure = EventBus.on('treasure:collected', (data) => {
-      if (this._rewardNotifText) {
-        this._rewardNotifText.setText(`+${data.reward} 金币!`);
-        this._rewardNotifText.setAlpha(1);
-        this.tweens.add({
-          targets: this._rewardNotifText,
-          alpha: 0,
-          duration: 2000,
-          ease: 'Power2',
-        });
-      }
-    });
-
     this._eWasDown = false;
     this._fWasDown = false;
 
@@ -472,7 +448,23 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // 通知由 EventBus('treasure:collected') 监听器处理（与音效同步）
+      // 金币通知 — 直接创建独立文字对象（与音效同步）
+      const notif = this.add.text(
+        CANVAS_WIDTH / 2, 80,
+        `+${reward} 金币!`,
+        { fontFamily: 'monospace', fontSize: '20px', color: '#ffcc33', align: 'center',
+          stroke: '#000000', strokeThickness: 4 }
+      );
+      notif.setOrigin(0.5);
+      notif.setScrollFactor(0);
+      notif.setDepth(999);
+      this.tweens.add({
+        targets: notif,
+        alpha: 0,
+        duration: 2500,
+        ease: 'Power2',
+        onComplete: () => notif.destroy(),
+      });
     } catch (e) {
       this._collecting = false;
       this._collectProgress = 0;
@@ -865,6 +857,5 @@ export default class WormholeSpaceScene extends Phaser.Scene {
 
   shutdown() {
     GameState.inWormholeSpace = false;
-    if (this._unsubTreasure) this._unsubTreasure();
   }
 }

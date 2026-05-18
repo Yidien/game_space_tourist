@@ -142,10 +142,16 @@ export default class SignalSourceSystem {
     this._hudText.setAlpha(equipped && this._initialized ? 1 : 0);
 
     if (!equipped || !this._initialized) {
-      this._pulseGfx.clear();
-      this._scanGfx.clear();
-      this._arrowGfx.clear();
-      return;
+      // 探针已装备但信号源未初始化 → 重新初始化
+      if (equipped && !this._initialized) {
+        this._initSources();
+      }
+      if (!equipped || !this._initialized) {
+        this._pulseGfx.clear();
+        this._scanGfx.clear();
+        this._arrowGfx.clear();
+        return;
+      }
     }
 
     if (this.refreshTimer > 0) {
@@ -262,15 +268,19 @@ export default class SignalSourceSystem {
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist < 20) return;
 
+    // 转换为屏幕坐标（_arrowGfx 的 scrollFactor=0）
+    const cam = this.scene.cameras.main;
+    const shipSX = cam.width / 2;
+    const shipSY = cam.height / 2;
     const nx = dx / dist;
     const ny = dy / dist;
     const len = 15;
-    const px = ship.x + nx * len;
-    const py = ship.y + ny * len;
+    const px = shipSX + nx * len;
+    const py = shipSY + ny * len;
     const a = this._arrowAlpha;
 
     this._arrowGfx.lineStyle(2, 0xff8844, a);
-    this._arrowGfx.lineBetween(ship.x, ship.y, px, py);
+    this._arrowGfx.lineBetween(shipSX, shipSY, px, py);
 
     const ha = Math.atan2(ny, nx);
     this._arrowGfx.lineBetween(px, py, px + Math.cos(ha + 2.5) * 5, py + Math.sin(ha + 2.5) * 5);
