@@ -162,14 +162,7 @@ export default class SignalSourceSystem {
     this._checkOrbitScan(dt);
 
     const eDown = this._eKey.isDown;
-    if (eDown && !this._eWasDown) this._onDetectPress();
     this._eWasDown = eDown;
-
-    if (this._arrowTimer > 0) {
-      this._arrowTimer -= dt;
-      this._arrowAlpha = Math.min(1, this._arrowTimer / 0.5);
-      if (this._arrowTimer <= 0) { this._arrowAlpha = 0; this._arrowTarget = null; }
-    }
 
     this._drawPulseAnimations(time);
     this._drawArrow();
@@ -257,34 +250,8 @@ export default class SignalSourceSystem {
   }
 
   _drawArrow() {
+    // 箭头已移至 ProbeSystem（画在探测器上），此处不再绘制
     this._arrowGfx.clear();
-    if (!this._arrowTarget || this._arrowAlpha <= 0) return;
-    const ship = this.physics.ship;
-    if (!ship) return;
-
-    const src = this._arrowTarget;
-    const dx = wrapDelta(src.x - ship.x);
-    const dy = wrapDelta(src.y - ship.y);
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < 20) return;
-
-    // 转换为屏幕坐标（_arrowGfx 的 scrollFactor=0）
-    const cam = this.scene.cameras.main;
-    const shipSX = cam.width / 2;
-    const shipSY = cam.height / 2;
-    const nx = dx / dist;
-    const ny = dy / dist;
-    const len = 15;
-    const px = shipSX + nx * len;
-    const py = shipSY + ny * len;
-    const a = this._arrowAlpha;
-
-    this._arrowGfx.lineStyle(2, 0xff8844, a);
-    this._arrowGfx.lineBetween(shipSX, shipSY, px, py);
-
-    const ha = Math.atan2(ny, nx);
-    this._arrowGfx.lineBetween(px, py, px + Math.cos(ha + 2.5) * 5, py + Math.sin(ha + 2.5) * 5);
-    this._arrowGfx.lineBetween(px, py, px + Math.cos(ha - 2.5) * 5, py + Math.sin(ha - 2.5) * 5);
   }
 
   _drawScanProgress(time) {
