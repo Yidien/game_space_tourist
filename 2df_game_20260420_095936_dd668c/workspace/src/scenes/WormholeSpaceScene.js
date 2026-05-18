@@ -448,22 +448,18 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       this._collectProgress = 0;
       this._collectTargetIndex = -1;
 
-      // 金币通知 — 直接创建独立文字对象（与音效同步）
-      const notif = this.add.text(
-        CANVAS_WIDTH / 2, 80,
-        `+${reward} 金币!`,
-        { fontFamily: 'monospace', fontSize: '20px', color: '#ffcc33', align: 'center',
-          stroke: '#000000', strokeThickness: 4 }
-      );
-      notif.setOrigin(0.5);
-      notif.setScrollFactor(0);
-      notif.setDepth(999);
-      this.tweens.add({
-        targets: notif,
-        alpha: 0,
-        duration: 2500,
-        ease: 'Power2',
-        onComplete: () => notif.destroy(),
+      // 金币通知 — 复用 _enterPrompt（"E 探宝"文字，此时已淡出，正好闲置）
+      this._enterPrompt.setText(`+${reward} 金币!`);
+      this._enterPrompt.setColor('#ffcc33');
+      this._enterPrompt.setFontSize('22px');
+      this._enterPrompt.setAlpha(1);
+      this.time.delayedCall(2000, () => {
+        if (this._enterPrompt) {
+          this._enterPrompt.setAlpha(0);
+          this._enterPrompt.setFontSize('16px');
+          this._enterPrompt.setColor('#888899');
+          this._enterPrompt.setText('E 探宝');
+        }
       });
     } catch (e) {
       this._collecting = false;
