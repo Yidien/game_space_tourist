@@ -453,10 +453,12 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       // 金币通知 — 设置标志，由 _drawInteractPrompt 每帧绘制
       this._rewardAmount = reward;
       this._rewardDisplaying = true;
+      console.log('[WORMHOLE] treasure collected! reward:', reward, '_rewardDisplaying:', this._rewardDisplaying);
       // 同时直接设置 _interactPrompt（双保险）
       this._interactPrompt.setText(`+${reward} 金币!`);
       this._interactPrompt.setColor('#ffcc33');
       this._interactPrompt.setAlpha(1);
+      console.log('[WORMHOLE] _interactPrompt text set, alpha:', this._interactPrompt.alpha);
       this.time.delayedCall(2000, () => {
         this._rewardDisplaying = false;
       });
@@ -770,6 +772,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
   _drawInteractPrompt() {
     // 金币奖励显示 — 每帧由 _drawInteractPrompt 绘制（与"采集中..."完全相同流程）
     if (this._rewardDisplaying) {
+      console.log('[WORMHOLE] _drawInteractPrompt: reward displaying, amount:', this._rewardAmount);
       this._interactPrompt.setText(`+${this._rewardAmount} 金币!`);
       this._interactPrompt.setColor('#ffcc33');
       this._interactPrompt.setAlpha(1);
