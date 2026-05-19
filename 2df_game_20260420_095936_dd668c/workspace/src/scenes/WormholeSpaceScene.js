@@ -435,40 +435,30 @@ export default class WormholeSpaceScene extends Phaser.Scene {
    */
   _onTreasureCollected() {
     if (this._collectTargetIndex < 0) return;
-    try {
-      const t = this.treasures[this._collectTargetIndex];
-      if (!t) return;
-      t.collected = true;
-      t.collectProgress = 1;
+    const idx = this._collectTargetIndex;
+    const t = this.treasures[idx];
+    if (!t) return;
 
-      // 随机金币奖励 20-60
-      const reward = 20 + Math.floor(Math.random() * 41);
-      GameState.addCredits(reward);
-      EventBus.emit('treasure:collected', { reward });
+    t.collected = true;
+    t.collectProgress = 1;
 
-      this._collecting = false;
-      this._collectProgress = 0;
-      this._collectTargetIndex = -1;
+    // 随机金币奖励 20-60
+    const reward = 20 + Math.floor(Math.random() * 41);
+    try { GameState.addCredits(reward); } catch (e) {}
 
-      // 金币通知 — 创建独立文字对象（最彻底的方式）
-      const rewardText = this.add.text(
-        CANVAS_WIDTH / 2, 100,
-        `+${reward} 金币!`,
-        { fontFamily: 'monospace', fontSize: '28px', color: '#ff0000', align: 'center' }
-      );
-      rewardText.setOrigin(0.5);
-      rewardText.setScrollFactor(0);
-      rewardText.setDepth(9999);
-      console.log('[WORMHOLE] rewardText created:', rewardText.text, 'depth:', rewardText.depth, 'alpha:', rewardText.alpha);
-      this.time.delayedCall(3000, () => {
-        console.log('[WORMHOLE] rewardText destroying');
-        rewardText.destroy();
-      });
-    } catch (e) {
-      this._collecting = false;
-      this._collectProgress = 0;
-      this._collectTargetIndex = -1;
-    }
+    // 金币通知标志 — 在 emit 之前设置，确保不受异常影响
+    this._rewardAmount = reward;
+    this._rewardDisplaying = true;
+    this.time.delayedCall(2500, () => {
+      this._rewardDisplaying = false;
+    });
+
+    this._collecting = false;
+    this._collectProgress = 0;
+    this._collectTargetIndex = -1;
+
+    // EventBus 可能因 GameScene 残留监听器抛异常，单独 try-catch
+    try { EventBus.emit('treasure:collected', { reward }); } catch (e) {}
   }
 
   /**
