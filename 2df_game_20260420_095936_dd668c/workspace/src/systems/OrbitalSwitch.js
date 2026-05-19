@@ -185,7 +185,7 @@ export default class OrbitalSwitch {
   /**
    * State-based input check in update.
    */
-  _checkSpecialKeys() {
+  _checkSpecialKeys(dt) {
     // SPACE - edge trigger
     const spaceDown = this.keys.space.isDown;
     if (spaceDown && !this._spaceWasDown) {
@@ -210,7 +210,7 @@ export default class OrbitalSwitch {
 
     // 急停冷却计时
     if (this._emergStopCooldown > 0) {
-      this._emergStopCooldown -= 1 / 60; // 近似 dt
+      this._emergStopCooldown -= dt;
     }
   }
 
@@ -292,7 +292,7 @@ export default class OrbitalSwitch {
       // 渲染异常不阻断游戏逻辑
     }
     this._handleMovement(dt);
-    this._checkSpecialKeys();
+    this._checkSpecialKeys(dt);
 
     // Auto-select nearest body when free-flying
     if (this.physics.ship.orbiting < 0 && !this.physics.ship.inserting) {
@@ -979,7 +979,7 @@ export default class OrbitalSwitch {
       case BODY_TYPES.SPACE_STATION: return 0x00ccaa;
       case BODY_TYPES.STAR_GATE: return 0x44aaff;
       case BODY_TYPES.STAR_TRAIL: return 0xaa44ff;
-      case BODY_TYPES.SIGNAL_SOURCE: return body._scanned ? 0x666666 : 0xff8844;
+      case BODY_TYPES.SIGNAL_SOURCE: return 0xff8844;
       default: return 0xffffff;
     }
   }
@@ -1006,5 +1006,16 @@ export default class OrbitalSwitch {
     const dist = Math.round(this.physics.getDistanceToBody(this.selectedIndex));
     const name = body ? `${body.type} (${body.orbitRadii.length}轨道)` : '—';
     return `SPACE 入轨 | 目标:${name} 距离:${dist} | 速度:${speed}`;
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._fHandler);
+    if (this.fuelBarBg) this.fuelBarBg.destroy();
+    if (this.fuelBarFg) this.fuelBarFg.destroy();
+    if (this.fuelLabel) this.fuelLabel.destroy();
+    if (this._fuelWarnText) this._fuelWarnText.destroy();
+    if (this.orbitRingsGraphics) this.orbitRingsGraphics.destroy();
+    if (this.shipGraphics) this.shipGraphics.destroy();
+    for (const g of this.bodyGraphics) { if (g) g.destroy(); }
   }
 }

@@ -29,9 +29,6 @@ export default class SignalSourceSystem {
     this._scanProgress = 0;
     this._scanTargetIndex = -1;
 
-    this._eKey = scene.input.keyboard.addKey('E');
-    this._eWasDown = false;
-
     this._pulseGfx = scene.add.graphics();
     this._pulseGfx.setDepth(3);
 
@@ -161,9 +158,6 @@ export default class SignalSourceSystem {
 
     this._checkOrbitScan(dt);
 
-    const eDown = this._eKey.isDown;
-    this._eWasDown = eDown;
-
     this._drawPulseAnimations(time);
     this._drawArrow();
     this._drawScanProgress(time);
@@ -212,24 +206,6 @@ export default class SignalSourceSystem {
       this._scanning = false;
       this._scanProgress = 0;
       this._scanTargetIndex = -1;
-    }
-  }
-
-  _onDetectPress() {
-    const ship = this.physics.ship;
-    if (!ship) return;
-    let nearestDist = Infinity, nearestSrc = null;
-    for (const src of this.signalSources) {
-      if (!src.active || src.scanned) continue;
-      const dx = wrapDelta(src.x - ship.x);
-      const dy = wrapDelta(src.y - ship.y);
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < nearestDist) { nearestDist = dist; nearestSrc = src; }
-    }
-    if (nearestSrc) {
-      this._arrowTimer = 3;
-      this._arrowTarget = nearestSrc;
-      EventBus.emit('signal:detect');
     }
   }
 

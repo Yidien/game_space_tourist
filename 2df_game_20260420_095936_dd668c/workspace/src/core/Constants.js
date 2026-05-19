@@ -87,10 +87,6 @@ export const CAMERA_ZOOM_MAX = 2.0;
 export const CAMERA_ZOOM_SPEED = 0.05;
 export const CAMERA_FOLLOW_LERP = 0.08;
 
-// Input keys
-export const KEY_ORBIT_NEXT = 'TAB';
-export const KEY_ORBIT_PREV = 'SHIFT';
-
 // Scene keys (new)
 export const SCENE_WORMHOLE = 'WormholeSpaceScene';
 
@@ -106,10 +102,7 @@ export const SIGNAL_SCAN_TIME = 3;
 export const SIGNAL_REWARD = 25;
 
 // Wormhole
-export const WORMHOLE_LIFETIME_MIN = 30;
-export const WORMHOLE_LIFETIME_MAX = 90;
 export const WORMHOLE_DETECT_RANGE = 150;
-export const WORMHOLE_ENTER_RANGE = 30;
 export const WORMHOLE_SPACE_RADIUS = 800;
 export const WORMHOLE_SHRINK_RATE_MIN = 2;
 export const WORMHOLE_SHRINK_RATE_MAX = 8;

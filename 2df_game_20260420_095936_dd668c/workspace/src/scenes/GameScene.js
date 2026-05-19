@@ -899,31 +899,6 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * AI女电子音语音播报（Web Speech API）
-   */
-  _speakAI(text) {
-    if (!window.speechSynthesis) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'zh-CN';
-      utter.rate = 0.9;     // 语速适中
-      utter.pitch = 1.6;    // 高音调 → 女声电子感
-      utter.volume = 0.9;
-      // 优先选择中文女声
-      const voices = window.speechSynthesis.getVoices();
-      const zhFemale = voices.find(v =>
-        v.lang.startsWith('zh') && /female|xiaoxiao|yaoyao|huihui/i.test(v.name)
-      );
-      const zhVoice = zhFemale || voices.find(v => v.lang.startsWith('zh'));
-      if (zhVoice) utter.voice = zhVoice;
-      window.speechSynthesis.speak(utter);
-    } catch (e) {
-      // 语音合成不可用时静默失败
-    }
-  }
-
   _startWarpAnimation(targetRegion) {
     if (this._warping) return;
     this._warping = true;
@@ -994,8 +969,6 @@ export default class GameScene extends Phaser.Scene {
       if (GameState.equippedRetrofit === 'probe') {
         this.signalSourceSystem._initSources();
       }
-      this.directionArrows.setSignalSourceSystem(this.signalSourceSystem);
-      this.directionArrows.setWormholeSystem(this.wormholeSystem);
 
       this.orbitalSwitch.physics = this.physics_engine;
       this.orbitalSwitch.selectedIndex = 0;
