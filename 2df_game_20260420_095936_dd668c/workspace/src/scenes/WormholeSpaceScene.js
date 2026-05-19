@@ -764,7 +764,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
   _drawInteractPrompt() {
     // 金币奖励显示 — 每帧由 _drawInteractPrompt 绘制（与"采集中..."完全相同流程）
     if (this._rewardDisplaying) {
-      console.log('[WORMHOLE] _drawInteractPrompt: reward displaying, amount:', this._rewardAmount);
       this._interactPrompt.setText(`+${this._rewardAmount} 金币!`);
       this._interactPrompt.setColor('#ffcc33');
       this._interactPrompt.setAlpha(1);
