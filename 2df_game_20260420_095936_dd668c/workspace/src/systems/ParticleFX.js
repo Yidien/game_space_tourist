@@ -26,10 +26,12 @@ export default class ParticleFX {
       p.y += p.vy * dt;
       p.life -= dt;
       p.alpha = Math.max(0, p.life / p.maxLife);
-      p.size *= 0.99;
+      p.size *= Math.pow(0.99, dt * 60);
 
       if (p.life <= 0) {
-        this.particles.splice(i, 1);
+        // Swap-and-pop: O(1) removal instead of splice O(n)
+        this.particles[i] = this.particles[this.particles.length - 1];
+        this.particles.pop();
         continue;
       }
 

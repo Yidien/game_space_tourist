@@ -13,6 +13,7 @@ import {
   WORMHOLE_TREASURE_SEARCH_TIME,
   COLOR_SHIP,
 } from '../core/Constants.js';
+import WormholeRenderer from '../systems/WormholeRenderer.js';
 
 /**
  * WormholeSpaceScene -- the interior space reached through a wormhole.
@@ -57,7 +58,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       vy: 0,
     };
     this.shipSpeed = 250;
-    this.shipGraphics = null;
 
     // Scatter dim background stars
     this._createBackgroundStars();
@@ -68,20 +68,14 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     // Create exit wormhole
     this._createExitWormhole();
 
-    // Edge visualization
-    this._edgeGfx = this.add.graphics();
-    this._edgeGfx.setDepth(1);
+    // Renderer (extracted drawing logic)
+    this._renderer = new WormholeRenderer(this);
 
-    // Probe arrow graphics (for E key)
-    this._probeGfx = this.add.graphics();
-    this._probeGfx.setScrollFactor(0);
-    this._probeGfx.setDepth(150);
+    // Probe arrow state
     this._probeAlpha = 0;
     this._probeTimer = 0;
 
-    // Treasure collect UI
-    this._collectGfx = this.add.graphics();
-    this._collectGfx.setDepth(10);
+    // Treasure collect UI state
     this._collecting = false;
     this._collectProgress = 0;
     this._collectTargetIndex = -1;
@@ -155,16 +149,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._edgeHitTimer = 0;
     this._edgeHitBlinkTimer = 0;
 
-    // Map overlay (simple)
-    this._mapGfx = this.add.graphics();
-    this._mapGfx.setScrollFactor(0);
-    this._mapGfx.setDepth(250);
     this._mapVisible = true;
     this._mWasDown = false;
-
-    // Ship graphics
-    this.shipGraphics = this.add.graphics();
-    this.shipGraphics.setDepth(5);
 
     // Camera
     this.cameras.main.scrollX = -CANVAS_WIDTH / 2;
@@ -213,9 +199,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
         discovered: false, // Shown after probing
       });
     }
-
-    this._treasureGfx = this.add.graphics();
-    this._treasureGfx.setDepth(4);
   }
 
   /**
@@ -228,9 +211,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       x: Math.cos(angle) * dist,
       y: Math.sin(angle) * dist,
     };
-
-    this._exitGfx = this.add.graphics();
-    this._exitGfx.setDepth(4);
   }
 
   update(time, delta) {
@@ -252,7 +232,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       // Blink effect
       if (this._edgeHitBlinkTimer <= 0) {
         this._edgeHitBlinkTimer = 0.15;
-        this.shipGraphics.setAlpha(this.shipGraphics.alpha > 0.5 ? 0.2 : 1);
+        this._renderer.shipGraphics.setAlpha(this._renderer.shipGraphics.alpha > 0.5 ? 0.2 : 1);
       }
 
       if (this._edgeHitTimer <= 0) {
@@ -262,10 +242,10 @@ export default class WormholeSpaceScene extends Phaser.Scene {
       }
 
       // During edge hit, no input allowed
-      this._drawEdge();
-      this._drawExitWormhole(time);
-      this._drawTreasures(time);
-      this._drawShip(time);
+      this._renderer.drawEdge(this.worldCenter, this.edgeRadius);
+      this._renderer.drawExitWormhole(this.exitWormhole, time);
+      this._renderer.drawTreasures(this.treasures, this.ship, time);
+      this._renderer.drawShip(this.ship, time);
       return;
     }
 
@@ -304,7 +284,14 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     if (this._collecting) {
       this._collectProgress += dt;
       if (this._collectProgress >= WORMHOLE_TREASURE_SEARCH_TIME - 0.1) {
-        this._onTreasureCollected();
+        try {
+          this._onTreasureCollected();
+        } catch (e) {
+          // 防止收集完成时的异常导致游戏崩溃
+          this._collecting = false;
+          this._collectProgress = 0;
+          this._collectTargetIndex = -1;
+        }
       }
     }
 
@@ -312,12 +299,12 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._updateCamera();
 
     // Draw everything
-    this._drawEdge();
-    this._drawExitWormhole(time);
-    this._drawTreasures(time);
-    this._drawProbeArrows();
-    this._drawCollectProgress();
-    this._drawShip(time);
+    this._renderer.drawEdge(this.worldCenter, this.edgeRadius);
+    this._renderer.drawExitWormhole(this.exitWormhole, time);
+    this._renderer.drawTreasures(this.treasures, this.ship, time);
+    this._renderer.drawProbeArrows(this.ship, this.exitWormhole, this.treasures, this._probeAlpha, this.cameras.main);
+    this._renderer.drawCollectProgress(this.treasures, this._collecting, this._collectTargetIndex, this._collectProgress);
+    this._renderer.drawShip(this.ship, time);
     this._drawInteractPrompt();
   }
 
@@ -378,10 +365,7 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     this._mWasDown = mDown;
 
     // Draw map overlay
-    this._mapGfx.clear();
-    if (this._mapVisible) {
-      this._drawMap();
-    }
+    this._renderer.drawMap(this.ship, this.exitWormhole, this.treasures, this.edgeRadius, this._mapVisible);
   }
 
   /**
@@ -518,247 +502,6 @@ export default class WormholeSpaceScene extends Phaser.Scene {
   }
 
   /**
-   * Draw the shrinking edge (red dashed circle).
-   */
-  _drawEdge() {
-    this._edgeGfx.clear();
-
-    // Draw dashed circle for edge
-    const segments = 60;
-    const dashAngle = (Math.PI * 2) / segments;
-
-    for (let i = 0; i < segments; i += 2) {
-      const startA = i * dashAngle;
-      const endA = (i + 1) * dashAngle;
-
-      // Red gradient -- closer to center is fainter
-      const alpha = 0.4 + Math.sin(Date.now() * 0.003 + i * 0.3) * 0.15;
-      this._edgeGfx.lineStyle(2, 0xff4444, alpha);
-      this._edgeGfx.beginPath();
-      this._edgeGfx.arc(this.worldCenter.x, this.worldCenter.y, this.edgeRadius, startA, endA, false);
-      this._edgeGfx.strokePath();
-    }
-
-    // Inner warning ring
-    this._edgeGfx.lineStyle(1, 0xff4444, 0.15);
-    this._edgeGfx.strokeCircle(this.worldCenter.x, this.worldCenter.y, this.edgeRadius - 30);
-  }
-
-  /**
-   * Draw the exit wormhole (bright green double arcs).
-   */
-  _drawExitWormhole(time) {
-    this._exitGfx.clear();
-    const ex = this.exitWormhole.x;
-    const ey = this.exitWormhole.y;
-    const color = 0x44ffaa;
-    const r = 20;
-    const gap = 25;
-    const pulse = 0.7 + Math.sin(time * 0.004) * 0.2;
-
-    // Top arc
-    this._exitGfx.lineStyle(2, color, pulse);
-    this._exitGfx.beginPath();
-    this._exitGfx.arc(ex, ey - gap, r, Math.PI, 0, false);
-    this._exitGfx.strokePath();
-
-    // Bottom arc
-    this._exitGfx.beginPath();
-    this._exitGfx.arc(ex, ey + gap, r, 0, Math.PI, false);
-    this._exitGfx.strokePath();
-
-    // Center glow
-    this._exitGfx.fillStyle(color, pulse * 0.2);
-    this._exitGfx.fillCircle(ex, ey, 8);
-    this._exitGfx.fillStyle(0xffffff, pulse * 0.3);
-    this._exitGfx.fillCircle(ex, ey, 3);
-  }
-
-  /**
-   * Draw treasures (gold sparkle, only if discovered or near).
-   */
-  _drawTreasures(time) {
-    this._treasureGfx.clear();
-
-    for (const t of this.treasures) {
-      if (t.collected) continue;
-
-      const dx = t.x - this.ship.x;
-      const dy = t.y - this.ship.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      // Discover treasure when close enough or when probing
-      if (dist < 200) {
-        t.discovered = true;
-      }
-
-      if (!t.discovered) continue;
-
-      // Gold sparkle
-      const pulse = 0.5 + Math.sin(time * 0.005 + t.x * 0.01) * 0.4;
-      this._treasureGfx.fillStyle(0xffcc33, pulse);
-      this._treasureGfx.fillCircle(t.x, t.y, 4);
-
-      // Sparkle ring
-      this._treasureGfx.lineStyle(1, 0xffcc33, pulse * 0.4);
-      this._treasureGfx.strokeCircle(t.x, t.y, 8 + Math.sin(time * 0.003) * 3);
-    }
-  }
-
-  /**
-   * Draw probe arrows (E key): green=exit, gold=nearest treasure.
-   */
-  _drawProbeArrows() {
-    this._probeGfx.clear();
-    if (this._probeAlpha < 0.01) return;
-
-    const a = this._probeAlpha;
-
-    // Green arrow to exit
-    this._drawSingleArrow(
-      this.exitWormhole.x, this.exitWormhole.y,
-      0x44ffaa, a
-    );
-
-    // Gold arrow to nearest uncollected treasure
-    let nearestDist = Infinity;
-    let nearestT = null;
-    for (const t of this.treasures) {
-      if (t.collected) continue;
-      const dx = t.x - this.ship.x;
-      const dy = t.y - this.ship.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < nearestDist) {
-        nearestDist = dist;
-        nearestT = t;
-      }
-    }
-
-    if (nearestT) {
-      this._drawSingleArrow(nearestT.x, nearestT.y, 0xffcc33, a);
-    }
-  }
-
-  /**
-   * Draw a single direction arrow on screen edge.
-   */
-  _drawSingleArrow(targetX, targetY, color, alpha) {
-    const cam = this.cameras.main;
-    const sw = cam.width;
-    const sh = cam.height;
-    const margin = 50;
-    const sx = this.ship.x;
-    const sy = this.ship.y;
-
-    const dx = targetX - sx;
-    const dy = targetY - sy;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < 30) return;
-
-    const angle = Math.atan2(dy, dx);
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const halfW = sw / 2 - margin;
-    const halfH = sh / 2 - margin;
-
-    let ax, ay;
-    if (Math.abs(cos) * halfH > Math.abs(sin) * halfW) {
-      ax = cos > 0 ? sw - margin : margin;
-      ay = sh / 2 + sin * halfW / Math.abs(cos);
-    } else {
-      ax = sw / 2 + cos * halfH / Math.abs(sin);
-      ay = sin > 0 ? sh - margin : margin;
-    }
-    ax = Math.max(margin, Math.min(sw - margin, ax));
-    ay = Math.max(margin, Math.min(sh - margin, ay));
-
-    const ha = Math.atan2(sin, cos);
-    const s = 9;
-    const tipX = ax + cos * s;
-    const tipY = ay + sin * s;
-    const lx = ax + Math.cos(ha + 2.4) * s;
-    const ly = ay + Math.sin(ha + 2.4) * s;
-    const rx = ax + Math.cos(ha - 2.4) * s;
-    const ry = ay + Math.sin(ha - 2.4) * s;
-
-    this._probeGfx.lineStyle(1.5, color, alpha * 0.8);
-    this._probeGfx.lineBetween(lx, ly, tipX, tipY);
-    this._probeGfx.lineBetween(rx, ry, tipX, tipY);
-
-    const tailX = ax - cos * 20;
-    const tailY = ay - sin * 20;
-    this._probeGfx.lineStyle(0.8, color, alpha * 0.3);
-    this._probeGfx.lineBetween(ax - cos * 6, ay - sin * 6, tailX, tailY);
-  }
-
-  /**
-   * Draw collection progress bar.
-   */
-  _drawCollectProgress() {
-    this._collectGfx.clear();
-    if (!this._collecting || this._collectTargetIndex < 0) return;
-
-    const t = this.treasures[this._collectTargetIndex];
-    if (!t) return;
-
-    const progress = Math.min(this._collectProgress / WORMHOLE_TREASURE_SEARCH_TIME, 1);
-    const radius = 25;
-
-    // Background ring
-    this._collectGfx.lineStyle(3, 0x333333, 0.5);
-    this._collectGfx.strokeCircle(t.x, t.y, radius);
-
-    // Progress arc
-    const endAngle = -Math.PI / 2 + progress * Math.PI * 2;
-    this._collectGfx.lineStyle(3, 0xffcc33, 0.9);
-    this._collectGfx.beginPath();
-    this._collectGfx.arc(t.x, t.y, radius, -Math.PI / 2, endAngle, false);
-    this._collectGfx.strokePath();
-  }
-
-  /**
-   * Draw the ship.
-   */
-  _drawShip(time) {
-    this.shipGraphics.clear();
-    this.shipGraphics.setAlpha(1); // Reset alpha from edge hit blink
-
-    const x = this.ship.x;
-    const y = this.ship.y;
-    const speed = Math.sqrt(this.ship.vx * this.ship.vx + this.ship.vy * this.ship.vy);
-    const angle = speed > 1 ? Math.atan2(this.ship.vy, this.ship.vx) : -Math.PI / 2;
-    const size = 8;
-
-    // Arrow shape
-    this.shipGraphics.fillStyle(COLOR_SHIP, 1);
-    this.shipGraphics.fillTriangle(
-      x + Math.cos(angle) * size,
-      y + Math.sin(angle) * size,
-      x + Math.cos(angle + 2.5) * size * 0.7,
-      y + Math.sin(angle + 2.5) * size * 0.7,
-      x + Math.cos(angle - 2.5) * size * 0.7,
-      y + Math.sin(angle - 2.5) * size * 0.7
-    );
-
-    // Velocity trail
-    if (speed > 10) {
-      const trailLen = Math.min(speed * 0.3, 30);
-      this.shipGraphics.lineStyle(1, COLOR_SHIP, 0.3);
-      this.shipGraphics.lineBetween(
-        x, y,
-        x - Math.cos(angle) * trailLen,
-        y - Math.sin(angle) * trailLen
-      );
-    }
-
-    // Glow
-    if (speed > 30) {
-      this.shipGraphics.fillStyle(COLOR_SHIP, 0.1);
-      this.shipGraphics.fillCircle(x, y, 10);
-    }
-  }
-
-  /**
    * Draw interact prompt (F for treasure/exit).
    */
   _drawInteractPrompt() {
@@ -809,50 +552,8 @@ export default class WormholeSpaceScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * Draw minimap overlay.
-   */
-  _drawMap() {
-    const mapSize = 160;
-    const mapX = CANVAS_WIDTH - mapSize - 14;
-    const mapY = CANVAS_HEIGHT - mapSize - 14;
-    const scale = mapSize / (this.edgeRadius * 2.5);
-    const centerX = mapX + mapSize / 2;
-    const centerY = mapY + mapSize / 2;
-
-    // Background
-    this._mapGfx.fillStyle(0x000000, 0.7);
-    this._mapGfx.fillRect(mapX, mapY, mapSize, mapSize);
-    this._mapGfx.lineStyle(1, 0x334455, 0.8);
-    this._mapGfx.strokeRect(mapX, mapY, mapSize, mapSize);
-
-    // Edge circle (red)
-    this._mapGfx.lineStyle(1, 0xff4444, 0.6);
-    this._mapGfx.strokeCircle(centerX, centerY, this.edgeRadius * scale);
-
-    // Exit wormhole (green)
-    const ex = centerX + this.exitWormhole.x * scale;
-    const ey = centerY + this.exitWormhole.y * scale;
-    this._mapGfx.fillStyle(0x44ffaa, 0.9);
-    this._mapGfx.fillCircle(ex, ey, 3);
-
-    // Treasures (gold, only discovered)
-    for (const t of this.treasures) {
-      if (t.collected || !t.discovered) continue;
-      const tx = centerX + t.x * scale;
-      const ty = centerY + t.y * scale;
-      this._mapGfx.fillStyle(0xffcc33, 0.8);
-      this._mapGfx.fillCircle(tx, ty, 2);
-    }
-
-    // Ship (white)
-    const sx = centerX + this.ship.x * scale;
-    const sy = centerY + this.ship.y * scale;
-    this._mapGfx.fillStyle(0xffffff, 1);
-    this._mapGfx.fillCircle(sx, sy, 2);
-  }
-
   shutdown() {
+    if (this._renderer) this._renderer.destroy();
     GameState.inWormholeSpace = false;
   }
 }

@@ -1,12 +1,6 @@
 import GameState from '../core/GameState.js';
-import { BODY_TYPES, WORLD_SIZE, RETROFIT_TYPES } from '../core/Constants.js';
-
-// 环面最短距离（世界是环形的）
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
+import { BODY_TYPES, RETROFIT_TYPES, EVENTS } from '../core/Constants.js';
+import { wrapDelta } from '../core/MathUtils.js';
 
 /**
  * DirectionArrows — shows direction indicators for star gates and star trails.

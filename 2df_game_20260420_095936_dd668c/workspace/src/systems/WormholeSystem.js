@@ -3,22 +3,10 @@ import GameState from '../core/GameState.js';
 import {
   WORMHOLE_DETECT_RANGE,
   WORMHOLE_REFRESH_INTERVAL,
-  WORLD_SIZE,
   RETROFIT_TYPES,
+  EVENTS,
 } from '../core/Constants.js';
-
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
-
-function wrapNear(coord, ref) {
-  const W = WORLD_SIZE;
-  let d = coord - ref;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? ref + d - W : ref + d;
-}
+import { wrapDelta, wrapNear, drawArrowhead, randomPosAvoidBodies } from '../core/MathUtils.js';
 
 /**
  * WormholeSystem -- 虫洞探索器玩法
@@ -75,27 +63,8 @@ export default class WormholeSystem {
    * 在当前星域随机生成虫洞（远离天体）
    */
   _spawnWormhole() {
-    const bodies = this.physics.bodies;
-    const W = WORLD_SIZE;
-    let x, y, valid;
-    let attempts = 0;
-
-    do {
-      x = (Math.random() - 0.5) * W * 0.7;
-      y = (Math.random() - 0.5) * W * 0.7;
-      valid = true;
-      for (const body of bodies) {
-        const dx = wrapDelta(body.x - x);
-        const dy = wrapDelta(body.y - y);
-        if (dx * dx + dy * dy < 200 * 200) {
-          valid = false;
-          break;
-        }
-      }
-      attempts++;
-    } while (!valid && attempts < 50);
-
-    this.wormhole = { x, y, active: true };
+    const pos = randomPosAvoidBodies(this.physics.bodies, 200, 0.7);
+    this.wormhole = { x: pos.x, y: pos.y, active: true };
     this._refreshTimer = 0;
   }
 
@@ -103,28 +72,9 @@ export default class WormholeSystem {
    * 刷新虫洞位置（30秒周期）
    */
   _refreshWormhole() {
-    const bodies = this.physics.bodies;
-    const W = WORLD_SIZE;
-    let x, y, valid;
-    let attempts = 0;
-
-    do {
-      x = (Math.random() - 0.5) * W * 0.7;
-      y = (Math.random() - 0.5) * W * 0.7;
-      valid = true;
-      for (const body of bodies) {
-        const dx = wrapDelta(body.x - x);
-        const dy = wrapDelta(body.y - y);
-        if (dx * dx + dy * dy < 200 * 200) {
-          valid = false;
-          break;
-        }
-      }
-      attempts++;
-    } while (!valid && attempts < 50);
-
-    this.wormhole.x = x;
-    this.wormhole.y = y;
+    const pos = randomPosAvoidBodies(this.physics.bodies, 200, 0.7);
+    this.wormhole.x = pos.x;
+    this.wormhole.y = pos.y;
     this._refreshTimer = 0;
     // 刷新后清除旧探测器（方向已失效）
     this._detectors = [];
@@ -190,7 +140,8 @@ export default class WormholeSystem {
     for (let i = this._detectors.length - 1; i >= 0; i--) {
       this._detectors[i].age += dt;
       if (this._detectors[i].age > this._detectors[i].lifetime) {
-        this._detectors.splice(i, 1);
+        this._detectors[i] = this._detectors[this._detectors.length - 1];
+        this._detectors.pop();
       }
     }
 
@@ -282,20 +233,9 @@ export default class WormholeSystem {
         const nx = dx / dist;
         const ny = dy / dist;
         const arrowLen = 12;
-        const ha = Math.atan2(ny, nx);
-
         this._detectorGfx.lineStyle(1.5, 0xaa44ff, alpha);
         this._detectorGfx.lineBetween(px, py, px + nx * arrowLen, py + ny * arrowLen);
-        this._detectorGfx.lineBetween(
-          px + nx * arrowLen, py + ny * arrowLen,
-          px + nx * arrowLen + Math.cos(ha + 2.5) * 4,
-          py + ny * arrowLen + Math.sin(ha + 2.5) * 4
-        );
-        this._detectorGfx.lineBetween(
-          px + nx * arrowLen, py + ny * arrowLen,
-          px + nx * arrowLen + Math.cos(ha - 2.5) * 4,
-          py + ny * arrowLen + Math.sin(ha - 2.5) * 4
-        );
+        drawArrowhead(this._detectorGfx, px + nx * arrowLen, py + ny * arrowLen, Math.atan2(ny, nx), 4, 0xaa44ff, alpha);
 
         // 距离标签（探测器旁）
         const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(1)}k` : `${Math.round(dist)}`;

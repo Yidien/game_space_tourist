@@ -3,16 +3,11 @@ import GameState from '../core/GameState.js';
 import {
   COLOR_SHIP, WORLD_SIZE,
   BODY_TYPES, COLOR_STAR, COLOR_PLANET, COLOR_MOON, COLOR_ASTEROID, COLOR_RUIN,
-  RETROFIT_TYPES,
+  RETROFIT_TYPES, EVENTS,
 } from '../core/Constants.js';
-
-// Wrap a coordinate to be nearest to ref on the torus
-function wrapNear(coord, ref) {
-  const W = WORLD_SIZE;
-  let d = coord - ref;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? ref + d - W : ref + d;
-}
+import { wrapNear, getBodyColor } from '../core/MathUtils.js';
+import ShipRenderer from './ShipRenderer.js';
+import BodyRenderer from './BodyRenderer.js';
 
 /**
  * OrbitalSwitch — handles the core "orbit switch" mechanic.
@@ -50,16 +45,32 @@ export default class OrbitalSwitch {
       align: 'center',
     }).setOrigin(0.5).setScrollFactor(0).setDepth(150).setAlpha(0);
 
-    this.bodyGraphics = [];
-    this.shipGraphics = null;
     this.orbitRingsGraphics = null;
 
     this._createVisuals();
+
+    // Renderers (extracted rendering logic)
+    this.shipRenderer = new ShipRenderer(scene);
+    this.bodyRenderer = new BodyRenderer(scene, physics);
 
     // 监听改装件切换事件
     this._unsubRetrofit = EventBus.on('retrofit:changed', () => {
       // 外观会在下次 _drawShip 时自动更新
     });
+  }
+
+  /**
+   * 设置信号源系统引用（由 GameScene 调用）
+   */
+  setSignalSourceSystem(sys) {
+    this._signalSourceSystem = sys;
+  }
+
+  /**
+   * 抑制下一次 SPACE 按键（跃迁后调用，防止误触发射）
+   */
+  suppressNextSpacePress() {
+    this._spaceWasDown = true;
   }
 
   /**
@@ -70,15 +81,6 @@ export default class OrbitalSwitch {
   }
 
   _createVisuals() {
-    for (let i = 0; i < this.physics.bodies.length; i++) {
-      const g = this.scene.add.graphics();
-      g.setDepth(0);
-      this.bodyGraphics.push(g);
-    }
-
-    this.shipGraphics = this.scene.add.graphics();
-    this.shipGraphics.setDepth(5);
-
     // Shared graphics for orbit rings and selection
     this.orbitRingsGraphics = this.scene.add.graphics();
     this.orbitRingsGraphics.setDepth(2);
@@ -130,15 +132,6 @@ export default class OrbitalSwitch {
 
     // F key for star gate warp — use addKey + checkDown (most reliable)
     this.keys.f = this.scene.input.keyboard.addKey('F');
-
-    // Native backup for F key
-    this._fHandler = (e) => {
-      if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        this._handleFWarp();
-      }
-    };
-    window.addEventListener('keydown', this._fHandler);
   }
 
   _handleFWarp() {
@@ -286,8 +279,13 @@ export default class OrbitalSwitch {
   update(time, dt) {
     try {
       this._drawOrbitRings(time);
-      this._drawBodies(time);
-      this._drawShip(time);
+      this.bodyRenderer.drawBodies(this.physics.ship, this.selectedIndex, time);
+      this.shipRenderer.drawShip(
+        this.physics.ship,
+        GameState.equippedRetrofit,
+        time,
+        this.physics.ship.orbiting >= 0 || this.physics.ship.inserting
+      );
     } catch (e) {
       // 渲染异常不阻断游戏逻辑
     }
@@ -606,382 +604,8 @@ export default class OrbitalSwitch {
     }
   }
 
-  _drawBodies(time) {
-    const ship = this.physics.ship;
-    const sx = ship.x, sy = ship.y;
-
-    // 确保 bodyGraphics 数组足够大（跳转区域后天体数可能变多）
-    while (this.bodyGraphics.length < this.physics.bodies.length) {
-      const g = this.scene.add.graphics();
-      g.setDepth(0);
-      this.bodyGraphics.push(g);
-    }
-
-    for (let i = 0; i < this.physics.bodies.length; i++) {
-      const body = this.physics.bodies[i];
-      const g = this.bodyGraphics[i];
-      g.clear();
-
-      // Wrapped position relative to ship
-      const bx = wrapNear(body.x, sx);
-      const by = wrapNear(body.y, sy);
-
-      // Culling: skip if off screen
-      const cam = this.scene.cameras.main;
-      const margin = 200;
-      const hw = cam.width / cam.zoom + margin;
-      const hh = cam.height / cam.zoom + margin;
-      if (Math.abs(bx - sx) > hw || Math.abs(by - sy) > hh) continue;
-
-      const color = this._getBodyColor(body.type);
-      const pulse = 1 + Math.sin(time * 0.003 + i) * 0.05;
-
-      // Skip circle for star gate/trail — they have custom shapes below
-      const isCustomShape = body.type === BODY_TYPES.STAR_GATE || body.type === BODY_TYPES.STAR_TRAIL
-        || body.type === BODY_TYPES.SPACE_STATION || body.type === BODY_TYPES.METEOR;
-
-      if (!isCustomShape) {
-        // Body fill
-        g.fillStyle(color, 1);
-        g.fillCircle(bx, by, body.radius * pulse);
-
-        // Body outline (brighter for moons and asteroids)
-        const outlineAlpha = (body.type === BODY_TYPES.MOON || body.type === BODY_TYPES.ASTEROID) ? 0.9 : 0.6;
-        g.lineStyle(1.5, color, outlineAlpha);
-        g.strokeCircle(bx, by, body.radius * pulse + 2);
-
-        // Extra glow for moons/asteroids to make them more visible
-        if (body.type === BODY_TYPES.MOON || body.type === BODY_TYPES.ASTEROID) {
-          g.lineStyle(1, color, 0.15);
-          g.strokeCircle(bx, by, body.radius * pulse + 6);
-        }
-      }
-
-      // Glow for stars and ruins
-      if (body.type === BODY_TYPES.STAR || body.type === BODY_TYPES.RUIN) {
-        g.lineStyle(2, color, 0.15 + Math.sin(time * 0.002) * 0.05);
-        g.strokeCircle(bx, by, body.radius * 1.5);
-        g.lineStyle(1, color, 0.08);
-        g.strokeCircle(bx, by, body.radius * 2);
-      }
-
-      // Star Trail — Jump Gate (two spinning concentric rings with energy flow)
-      if (body.type === BODY_TYPES.STAR_TRAIL) {
-        const isOrbiting = (ship.orbiting === i);
-        const thick = isOrbiting ? 2.5 : 1.5;
-        const c = isOrbiting ? 0xcc88ff : 0xaa44ff;
-        const a = isOrbiting ? 0.85 : 0.55;
-        const outerR = 28;
-        const innerR = 16;
-
-        // Outer ring (slow spin)
-        const outerAngle = time * 0.001;
-        g.lineStyle(thick, c, a);
-        g.beginPath();
-        g.arc(bx, by, outerR, outerAngle, outerAngle + Math.PI * 1.7, false);
-        g.strokePath();
-
-        // Inner ring (faster, opposite spin)
-        const innerAngle = -time * 0.002;
-        g.lineStyle(thick * 0.8, c, a * 0.7);
-        g.beginPath();
-        g.arc(bx, by, innerR, innerAngle, innerAngle + Math.PI * 1.5, false);
-        g.strokePath();
-
-        // Energy segments between rings (spinning spokes)
-        for (let s = 0; s < 6; s++) {
-          const sa = time * 0.003 + s * (Math.PI / 3);
-          const pulse = 0.3 + Math.sin(time * 0.005 + s * 1.1) * 0.3;
-          g.lineStyle(1, c, a * pulse);
-          g.lineBetween(
-            bx + Math.cos(sa) * innerR, by + Math.sin(sa) * innerR,
-            bx + Math.cos(sa) * outerR, by + Math.sin(sa) * outerR
-          );
-        }
-
-        // Center vortex glow
-        const vortexPulse = 0.8 + Math.sin(time * 0.006) * 0.2;
-        g.fillStyle(c, 0.15 * vortexPulse);
-        g.fillCircle(bx, by, innerR * 0.8);
-        g.fillStyle(0xffffff, 0.1 * vortexPulse);
-        g.fillCircle(bx, by, 5);
-
-        // Orbital dots on outer ring
-        for (let d = 0; d < 4; d++) {
-          const da = time * 0.002 + d * (Math.PI / 2);
-          g.fillStyle(0xffffff, 0.6);
-          g.fillCircle(bx + Math.cos(da) * outerR, by + Math.sin(da) * outerR, 2);
-        }
-      }
-
-      // Star Gate — two bright white arcs facing each other
-      if (body.type === BODY_TYPES.STAR_GATE) {
-        const isOrbiting = (ship.orbiting === i);
-        const thick = isOrbiting ? 3 : 2;
-        const a = isOrbiting ? 0.8 : 0.6;
-        const r = 18;
-        const gap = 30;
-
-        g.lineStyle(thick, 0xffffff, a);
-
-        // Top arc — opening downward
-        g.beginPath();
-        g.arc(bx, by - gap, r, Math.PI, 0, false);
-        g.strokePath();
-
-        // Bottom arc — opening upward
-        g.beginPath();
-        g.arc(bx, by + gap, r, 0, Math.PI, false);
-        g.strokePath();
-      }
-
-      // Space Station — diamond shape with antenna lines
-      if (body.type === BODY_TYPES.SPACE_STATION) {
-        const isOrbiting = (ship.orbiting === i);
-        const thick = isOrbiting ? 2 : 1.5;
-        const c = 0x00ccaa;
-        const a = isOrbiting ? 0.9 : 0.65;
-        const s = body.radius * 0.8;
-
-        // Diamond body
-        g.fillStyle(c, a);
-        g.fillTriangle(bx, by - s, bx + s * 0.7, by, bx, by + s * 0.6);
-        g.fillTriangle(bx, by - s, bx - s * 0.7, by, bx, by + s * 0.6);
-
-        // Solar panels (left and right)
-        g.fillStyle(0x2244aa, a * 0.7);
-        g.fillRect(bx - s * 1.4, by - s * 0.2, s * 0.6, s * 0.4);
-        g.fillRect(bx + s * 0.8, by - s * 0.2, s * 0.6, s * 0.4);
-
-        // Antenna
-        g.lineStyle(1, c, a * 0.6);
-        g.lineBetween(bx, by - s, bx, by - s * 1.5);
-        g.fillStyle(0xff4444, a);
-        g.fillCircle(bx, by - s * 1.5, 2);
-
-        // Glow ring
-        g.lineStyle(1, c, 0.15 + Math.sin(time * 0.003) * 0.05);
-        g.strokeCircle(bx, by, body.radius * 1.5);
-      }
-
-      // Meteor — small fast-moving rock with trail
-      if (body.type === BODY_TYPES.METEOR) {
-        const c = 0xcc8844;
-        const a = 0.8;
-        const s = body.radius;
-
-        // Body (small irregular shape)
-        g.fillStyle(c, a);
-        g.fillCircle(bx, by, s);
-
-        // Bright edge
-        g.lineStyle(1, 0xffaa55, 0.5);
-        g.strokeCircle(bx, by, s + 1);
-
-        // Motion trail hint
-        g.lineStyle(1, c, 0.2);
-        g.lineBetween(bx, by, bx - body.radius * 2, by - body.radius * 1);
-      }
-
-      // Signal source — orange beacon with pulse
-      if (body.type === BODY_TYPES.SIGNAL_SOURCE) {
-        const scanned = body._scanned;
-        const beaconColor = scanned ? 0x666666 : 0xff8844;
-        const beaconAlpha = scanned ? 0.3 : (0.6 + Math.sin(time * 0.005 + i * 2) * 0.3);
-        const pulseR = 10 + Math.sin(time * 0.004 + i * 1.5) * 5;
-
-        // Outer pulse ring
-        g.lineStyle(1.5, beaconColor, beaconAlpha * 0.4);
-        g.strokeCircle(bx, by, pulseR);
-
-        // Inner circle
-        g.lineStyle(2, beaconColor, beaconAlpha);
-        g.strokeCircle(bx, by, 5);
-
-        // Center dot
-        g.fillStyle(beaconColor, beaconAlpha);
-        g.fillCircle(bx, by, 2.5);
-
-        // Scanned cross-out
-        if (scanned) {
-          g.lineStyle(1, 0x666666, 0.5);
-          g.lineBetween(bx - 5, by - 5, bx + 5, by + 5);
-          g.lineBetween(bx - 5, by + 5, bx + 5, by - 5);
-        }
-      }
-    }
-  }
-
-  _drawShip(time) {
-    this.shipGraphics.clear();
-
-    const ship = this.physics.ship;
-    const x = ship.x;
-    const y = ship.y;
-    const equipped = GameState.equippedRetrofit;
-
-    if (ship.orbiting >= 0 || ship.inserting) {
-      // In orbit or inserting: diamond shape
-      const size = ship.inserting ? 5 + ship.insertProgress * 2 : 6;
-      this.shipGraphics.fillStyle(COLOR_SHIP, 1);
-      this.shipGraphics.fillTriangle(
-        x, y - size,
-        x - size * 0.7, y + size * 0.5,
-        x + size * 0.7, y + size * 0.5
-      );
-
-      // Glow
-      const glowAlpha = ship.inserting ? 0.15 + ship.insertProgress * 0.2 : 0.3;
-      this.shipGraphics.fillStyle(COLOR_SHIP, glowAlpha);
-      this.shipGraphics.fillCircle(x, y, size * 1.8);
-
-      // 改装件外观覆盖（轨道中也显示）
-      this._drawRetrofitOverlay(x, y, size, time, equipped);
-
-      // Insertion flash effect
-      if (ship.inserting) {
-        const flashAlpha = (1 - ship.insertProgress) * 0.3;
-        this.shipGraphics.lineStyle(1, COLOR_SHIP, flashAlpha);
-        this.shipGraphics.strokeCircle(x, y, 12 + ship.insertProgress * 8);
-      }
-    } else {
-      // Free flight: arrow
-      const speed = this.physics.getShipSpeed();
-      const angle = speed > 1 ? Math.atan2(ship.vy, ship.vx) : -Math.PI / 2;
-      const size = 8;
-
-      // 货船改装：加宽箭头
-      const widthMult = (equipped === RETROFIT_TYPES.CARGO) ? 1.4 : 1.0;
-
-      this.shipGraphics.fillStyle(COLOR_SHIP, 1);
-      this.shipGraphics.fillTriangle(
-        x + Math.cos(angle) * size,
-        y + Math.sin(angle) * size,
-        x + Math.cos(angle + 2.5) * size * 0.7 * widthMult,
-        y + Math.sin(angle + 2.5) * size * 0.7 * widthMult,
-        x + Math.cos(angle - 2.5) * size * 0.7 * widthMult,
-        y + Math.sin(angle - 2.5) * size * 0.7 * widthMult
-      );
-
-      // 改装件外观（自由飞行中）
-      this._drawRetrofitOverlayFreeFlight(x, y, angle, size, time, equipped);
-
-      // Velocity trail
-      if (speed > 10) {
-        const trailLen = Math.min(speed * 0.3, 30);
-        this.shipGraphics.lineStyle(1, COLOR_SHIP, 0.3);
-        this.shipGraphics.lineBetween(
-          x, y,
-          x - Math.cos(angle) * trailLen,
-          y - Math.sin(angle) * trailLen
-        );
-      }
-
-      // Glow during fast flight
-      if (speed > 50) {
-        this.shipGraphics.fillStyle(COLOR_SHIP, 0.12);
-        this.shipGraphics.fillCircle(x, y, 8 + Math.sin(time * 0.01) * 2);
-      }
-    }
-  }
-
-  /**
-   * 绘制改装件视觉覆盖层（轨道/入轨模式）
-   */
-  _drawRetrofitOverlay(x, y, size, time, equipped) {
-    if (!equipped) return;
-
-    if (equipped === RETROFIT_TYPES.PROBE) {
-      // 探针延伸：前端橙色探针
-      const probeLen = size * 2.5;
-      const probeW = 2;
-      this.shipGraphics.lineStyle(probeW, 0xff8844, 0.9);
-      this.shipGraphics.lineBetween(x, y - size, x, y - size - probeLen);
-      // 探针头亮点
-      this.shipGraphics.fillStyle(0xff8844, 0.8);
-      this.shipGraphics.fillCircle(x, y - size - probeLen, 2.5);
-    } else if (equipped === RETROFIT_TYPES.WORMHOLE) {
-      // 能量环绕环：紫色旋转环
-      const ringR = size * 2;
-      const ringPulse = 0.6 + Math.sin(time * 0.005) * 0.3;
-      this.shipGraphics.lineStyle(1.5, 0xaa44ff, ringPulse);
-      const startA = time * 0.003;
-      this.shipGraphics.beginPath();
-      this.shipGraphics.arc(x, y, ringR, startA, startA + Math.PI * 1.6, false);
-      this.shipGraphics.strokePath();
-      // 第二环（反向）
-      this.shipGraphics.lineStyle(1, 0xaa44ff, ringPulse * 0.5);
-      this.shipGraphics.beginPath();
-      this.shipGraphics.arc(x, y, ringR * 0.7, -startA, -startA + Math.PI * 1.4, false);
-      this.shipGraphics.strokePath();
-    } else if (equipped === RETROFIT_TYPES.CARGO) {
-      // 加宽货舱：金色矩形货舱
-      const cargoW = size * 1.8;
-      const cargoH = size * 0.6;
-      this.shipGraphics.fillStyle(0xccaa44, 0.6);
-      this.shipGraphics.fillRect(x - cargoW / 2, y + size * 0.3, cargoW, cargoH);
-      this.shipGraphics.lineStyle(1, 0xccaa44, 0.4);
-      this.shipGraphics.strokeRect(x - cargoW / 2, y + size * 0.3, cargoW, cargoH);
-    }
-  }
-
-  /**
-   * 绘制改装件视觉覆盖层（自由飞行模式）
-   */
-  _drawRetrofitOverlayFreeFlight(x, y, angle, size, time, equipped) {
-    if (!equipped) return;
-
-    if (equipped === RETROFIT_TYPES.PROBE) {
-      // 探针延伸：沿飞行方向前方
-      const probeLen = size * 2;
-      const tipX = x + Math.cos(angle) * (size + probeLen);
-      const tipY = y + Math.sin(angle) * (size + probeLen);
-      this.shipGraphics.lineStyle(2, 0xff8844, 0.8);
-      this.shipGraphics.lineBetween(
-        x + Math.cos(angle) * size,
-        y + Math.sin(angle) * size,
-        tipX, tipY
-      );
-      this.shipGraphics.fillStyle(0xff8844, 0.9);
-      this.shipGraphics.fillCircle(tipX, tipY, 2.5);
-    } else if (equipped === RETROFIT_TYPES.WORMHOLE) {
-      // 能量环绕环
-      const ringR = size * 1.5;
-      const ringPulse = 0.5 + Math.sin(time * 0.005) * 0.3;
-      this.shipGraphics.lineStyle(1.5, 0xaa44ff, ringPulse);
-      const startA = time * 0.003;
-      this.shipGraphics.beginPath();
-      this.shipGraphics.arc(x, y, ringR, startA, startA + Math.PI * 1.6, false);
-      this.shipGraphics.strokePath();
-    } else if (equipped === RETROFIT_TYPES.CARGO) {
-      // 加宽货舱（飞行方向后方）
-      const backX = x - Math.cos(angle) * size * 0.5;
-      const backY = y - Math.sin(angle) * size * 0.5;
-      const perpAngle = angle + Math.PI / 2;
-      const halfW = size * 0.8;
-      this.shipGraphics.fillStyle(0xccaa44, 0.5);
-      this.shipGraphics.fillRect(
-        backX - Math.cos(perpAngle) * halfW,
-        backY - Math.sin(perpAngle) * halfW,
-        halfW * 2, size * 0.4
-      );
-    }
-  }
-
   _getBodyColor(type) {
-    switch (type) {
-      case BODY_TYPES.STAR: return COLOR_STAR;
-      case BODY_TYPES.PLANET: return COLOR_PLANET;
-      case BODY_TYPES.MOON: return COLOR_MOON;
-      case BODY_TYPES.ASTEROID: return COLOR_ASTEROID;
-      case BODY_TYPES.METEOR: return 0xcc8844;
-      case BODY_TYPES.RUIN: return COLOR_RUIN;
-      case BODY_TYPES.SPACE_STATION: return 0x00ccaa;
-      case BODY_TYPES.STAR_GATE: return 0x44aaff;
-      case BODY_TYPES.STAR_TRAIL: return 0xaa44ff;
-      case BODY_TYPES.SIGNAL_SOURCE: return 0xff8844;
-      default: return 0xffffff;
-    }
+    return getBodyColor(type);
   }
 
   getStatusText() {
@@ -1009,13 +633,13 @@ export default class OrbitalSwitch {
   }
 
   destroy() {
-    window.removeEventListener('keydown', this._fHandler);
+    if (this._unsubRetrofit) this._unsubRetrofit();
     if (this.fuelBarBg) this.fuelBarBg.destroy();
     if (this.fuelBarFg) this.fuelBarFg.destroy();
     if (this.fuelLabel) this.fuelLabel.destroy();
     if (this._fuelWarnText) this._fuelWarnText.destroy();
     if (this.orbitRingsGraphics) this.orbitRingsGraphics.destroy();
-    if (this.shipGraphics) this.shipGraphics.destroy();
-    for (const g of this.bodyGraphics) { if (g) g.destroy(); }
+    if (this.shipRenderer) this.shipRenderer.destroy();
+    if (this.bodyRenderer) this.bodyRenderer.destroy();
   }
 }

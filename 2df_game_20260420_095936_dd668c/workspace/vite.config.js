@@ -6,20 +6,13 @@ export default defineConfig({
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: false,
-    minify: 'terser',
-    target: 'esnext',
+    minify: false,
     rollupOptions: {
       output: {
         manualChunks: undefined,
       },
     },
   },
-  server: {
-    port: 5173,
-    open: false,
-  },
-  preview: {
-    port: 4173,
-    open: false,
-  },
+  server: { port: 5173, open: false },
+  preview: { port: 4173, open: false },
 });

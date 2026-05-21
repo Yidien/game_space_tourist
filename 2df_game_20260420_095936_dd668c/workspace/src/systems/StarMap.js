@@ -1,11 +1,5 @@
-import { BODY_TYPES, COLOR_STAR, COLOR_PLANET, COLOR_MOON, COLOR_RUIN, COLOR_SHIP, WORLD_SIZE } from '../core/Constants.js';
-
-// 环面最短距离
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
+import { BODY_TYPES, COLOR_SHIP } from '../core/Constants.js';
+import { wrapDelta, getBodyColor } from '../core/MathUtils.js';
 
 /**
  * StarMap — small minimap in the bottom-right corner.
@@ -97,16 +91,17 @@ export default class StarMap {
       const mx = cx + dx;
       const my = cy + dy;
 
-      let color, size;
+      let color = getBodyColor(body.type);
+      let size;
       switch (body.type) {
-        case BODY_TYPES.STAR: color = 0xffcc33; size = 4; break;
-        case BODY_TYPES.PLANET: color = 0x3388ff; size = 2.5; break;
-        case BODY_TYPES.MOON: color = 0x888899; size = 1.5; break;
-        case BODY_TYPES.RUIN: color = 0xff8844; size = 3; break;
-        case BODY_TYPES.ASTEROID: color = 0x666655; size = 1.5; break;
-        case BODY_TYPES.STAR_GATE: color = 0xffffff; size = 3; break;
-        case BODY_TYPES.STAR_TRAIL: color = 0xaa44ff; size = 3; break;
-        default: color = 0xffffff; size = 2;
+        case BODY_TYPES.STAR: size = 4; break;
+        case BODY_TYPES.PLANET: size = 2.5; break;
+        case BODY_TYPES.MOON: size = 1.5; break;
+        case BODY_TYPES.RUIN: size = 3; break;
+        case BODY_TYPES.ASTEROID: size = 1.5; break;
+        case BODY_TYPES.STAR_GATE: size = 3; break;
+        case BODY_TYPES.STAR_TRAIL: size = 3; break;
+        default: size = 2;
       }
 
       this.mapGfx.fillStyle(color, 0.9);

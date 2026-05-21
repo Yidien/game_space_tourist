@@ -1,11 +1,5 @@
-import { CONTOUR_COLOR, CONTOUR_ALPHA, WORLD_SIZE } from '../core/Constants.js';
-
-function wrapNear(coord, ref) {
-  const W = WORLD_SIZE;
-  let d = coord - ref;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? ref + d - W : ref + d;
-}
+import { CONTOUR_COLOR, CONTOUR_ALPHA } from '../core/Constants.js';
+import { wrapNear } from '../core/MathUtils.js';
 
 /**
  * ContourRenderer — draws gravity contour rings only around the active body.

@@ -1,19 +1,7 @@
 import EventBus from '../core/EventBus.js';
-import { WORLD_SIZE, RETROFIT_TYPES } from '../core/Constants.js';
+import { RETROFIT_TYPES, EVENTS } from '../core/Constants.js';
+import { wrapDelta, wrapNear, drawArrowhead } from '../core/MathUtils.js';
 import GameState from '../core/GameState.js';
-
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
-
-function wrapNear(coord, ref) {
-  const W = WORLD_SIZE;
-  let d = coord - ref;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? ref + d - W : ref + d;
-}
 
 /**
  * ProbeSystem — deploy probes that point toward nearest signal source.
@@ -41,7 +29,8 @@ export default class ProbeSystem {
   }
 
   _deployProbe() {
-    if (GameState.equippedRetrofit !== RETROFIT_TYPES.PROBE) return;
+    // 虫洞改装件激活时，E 键由 WormholeSystem 处理
+    if (GameState.equippedRetrofit === RETROFIT_TYPES.WORMHOLE) return;
     const ship = this.physics.ship;
     if (!ship) return;
 
@@ -69,7 +58,8 @@ export default class ProbeSystem {
     for (let i = this.probes.length - 1; i >= 0; i--) {
       this.probes[i].age += dt;
       if (this.probes[i].age > this.probes[i].lifetime) {
-        this.probes.splice(i, 1);
+        this.probes[i] = this.probes[this.probes.length - 1];
+        this.probes.pop();
       }
     }
     this._drawProbes(time);
@@ -130,39 +120,17 @@ export default class ProbeSystem {
           const nx = dx / dist;
           const ny = dy / dist;
           const arrowLen = 12;
-          const ha = Math.atan2(ny, nx);
-
           this.graphics.lineStyle(1.5, 0xff8844, alpha);
           this.graphics.lineBetween(px, py, px + nx * arrowLen, py + ny * arrowLen);
-          this.graphics.lineBetween(
-            px + nx * arrowLen, py + ny * arrowLen,
-            px + nx * arrowLen + Math.cos(ha + 2.5) * 4,
-            py + ny * arrowLen + Math.sin(ha + 2.5) * 4
-          );
-          this.graphics.lineBetween(
-            px + nx * arrowLen, py + ny * arrowLen,
-            px + nx * arrowLen + Math.cos(ha - 2.5) * 4,
-            py + ny * arrowLen + Math.sin(ha - 2.5) * 4
-          );
+          drawArrowhead(this.graphics, px + nx * arrowLen, py + ny * arrowLen, Math.atan2(ny, nx), 4, 0xff8844, alpha);
         }
       } else if (probe.fieldMag > 0.1) {
         const nx = probe.fieldGx / probe.fieldMag;
         const ny = probe.fieldGy / probe.fieldMag;
         const arrowLen = 10;
-        const ha = Math.atan2(ny, nx);
-
         this.graphics.lineStyle(1, 0x44ffcc, alpha * 0.6);
         this.graphics.lineBetween(px, py, px + nx * arrowLen, py + ny * arrowLen);
-        this.graphics.lineBetween(
-          px + nx * arrowLen, py + ny * arrowLen,
-          px + nx * arrowLen + Math.cos(ha + 2.5) * 3,
-          py + ny * arrowLen + Math.sin(ha + 2.5) * 3
-        );
-        this.graphics.lineBetween(
-          px + nx * arrowLen, py + ny * arrowLen,
-          px + nx * arrowLen + Math.cos(ha - 2.5) * 3,
-          py + ny * arrowLen + Math.sin(ha - 2.5) * 3
-        );
+        drawArrowhead(this.graphics, px + nx * arrowLen, py + ny * arrowLen, Math.atan2(ny, nx), 3, 0x44ffcc, alpha * 0.6);
       }
     }
   }

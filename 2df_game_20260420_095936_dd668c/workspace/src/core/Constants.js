@@ -120,3 +120,97 @@ export const CARGO_TIME_BONUS_EXTRA = 30;
 
 // Tab hint
 export const TAB_HINT_DURATION = 5;
+
+// ---------------------------------------------------------------------------
+// Orbital mechanics (ship flight)
+// ---------------------------------------------------------------------------
+export const FUEL_BURN_RATE = 0.12;
+export const FUEL_REGEN_RATE = 0.06;
+export const THRUST_POWER = 80;
+export const MAX_SPEED = 400;
+export const GENTLE_BRAKE_THRESHOLD = 20;
+
+// ---------------------------------------------------------------------------
+// Wormhole interior space
+// ---------------------------------------------------------------------------
+export const WORMHOLE_SHIP_THRUST = 300;
+export const WORMHOLE_SHIP_FRICTION = 0.3;
+export const WORMHOLE_SHIP_MAX_SPEED = 250;
+export const WORMHOLE_EDGE_MIN_RADIUS = 50;
+export const WORMHOLE_EDGE_COLLISION_OFFSET = 10;
+export const WORMHOLE_EXIT_RANGE = 60;
+export const WORMHOLE_TREASURE_DETECT_RANGE = 50;
+export const WORMHOLE_TREASURE_DISCOVER_RANGE = 200;
+export const WORMHOLE_TREASURE_REWARD_MIN = 20;
+export const WORMHOLE_TREASURE_REWARD_MAX = 60;
+export const WORMHOLE_BOUNCE_VELOCITY = 150;
+export const WORMHOLE_EDGE_SHRINK_INTERVAL_MIN = 5;
+export const WORMHOLE_EDGE_SHRINK_INTERVAL_MAX = 15;
+export const WORMHOLE_STAR_COUNT = 40;
+
+// ---------------------------------------------------------------------------
+// HUD layout
+// ---------------------------------------------------------------------------
+export const HUD_FUEL_BAR_X = 14;
+export const HUD_FUEL_BAR_Y = 68;
+export const HUD_FUEL_BAR_W = 80;
+export const HUD_FUEL_BAR_H = 6;
+export const HUD_NOTIFICATION_Y = 65;
+
+// ---------------------------------------------------------------------------
+// Additional font sizes
+// ---------------------------------------------------------------------------
+export const FONT_SIZE_XS = '11px';
+export const FONT_SIZE_SM = '13px';
+export const FONT_SIZE_LG = '20px';
+export const FONT_SIZE_XL = '28px';
+
+// ---------------------------------------------------------------------------
+// Event name registry — single source of truth for all EventBus events
+// ---------------------------------------------------------------------------
+export const EVENTS = {
+  // Ship
+  SHIP_ORBIT_START: 'ship:orbitStart',
+  SHIP_LAUNCHED: 'ship:launched',
+  SHIP_EMERG_STOP: 'ship:emergStop',
+  // Orbit
+  ORBIT_TARGET_CHANGED: 'orbit:targetChanged',
+  ORBIT_LEVEL_SWITCHED: 'orbit:levelSwitched',
+  // Ruin
+  RUIN_DISCOVERED: 'ruin:discovered',
+  RUIN_SCANNED: 'ruin:scanned',
+  // Signal / Probe
+  SIGNAL_DETECT: 'signal:detect',
+  SIGNAL_SCAN_START: 'signal:scanStart',
+  SIGNAL_SCAN_COMPLETE: 'signal:scanComplete',
+  SIGNAL_LOCKED: 'signal:locked',
+  PROBE_DEPLOYED: 'probe:deployed',
+  // Wormhole
+  WORMHOLE_ENTER: 'wormhole:enter',
+  WORMHOLE_EXIT: 'wormhole:exit',
+  WORMHOLE_DETECT: 'wormhole:detect',
+  WORMHOLE_EDGE_HIT: 'wormhole:edgeHit',
+  TREASURE_COLLECTED: 'treasure:collected',
+  // Cargo
+  CARGO_ACCEPTED: 'cargo:accepted',
+  CARGO_DELIVERED: 'cargo:delivered',
+  CARGO_CANCELLED: 'cargo:cancelled',
+  // Retrofit / Upgrade
+  RETROFIT_UNLOCKED: 'retrofit:unlocked',
+  RETROFIT_CHANGED: 'retrofit:changed',
+  UPGRADE_BOUGHT: 'upgrade:bought',
+  // Station / Gate / Trail
+  STATION_ENTERING: 'station:entering',
+  STATION_ARRIVED: 'station:arrived',
+  STATION_OPENED: 'station:opened',
+  STATION_CLOSED: 'station:closed',
+  DOCKING_MUTE: 'docking:mute',
+  GATE_ENTERED: 'gate:entered',
+  TRAIL_ENTERED: 'trail:entered',
+  TRAIL_WARP: 'trail:warp',
+  // Economy
+  CREDITS_CHANGED: 'credits:changed',
+  SCORE_CHANGED: 'score:changed',
+  // Region
+  REGION_CHANGED: 'region:changed',
+};

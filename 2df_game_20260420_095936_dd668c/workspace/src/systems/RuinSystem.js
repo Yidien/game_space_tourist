@@ -62,14 +62,16 @@ export default class RuinSystem {
     const orbitingBody = ship.orbiting >= 0 ? this.physics.bodies[ship.orbiting] : null;
     const isOrbitingRuin = orbitingBody && orbitingBody.type === BODY_TYPES.RUIN;
 
-    if (isOrbitingRuin && !ship.inserting) {
+    if (isOrbitingRuin) {
       // Find the ruin state
       const ruinState = this.ruinStates.find(r => r.bodyIndex === ship.orbiting);
 
       if (ruinState && !ruinState.scanned) {
-        // Scanning in progress
+        // Scanning in progress — start immediately on orbit, even during insertion
         this.isScanning = true;
-        ruinState.scanProgress += dt * 0.3; // ~3.3 seconds to scan
+        // Slower scan during insertion animation, normal speed after
+        const scanRate = ship.inserting ? 0.15 : 0.3;
+        ruinState.scanProgress += dt * scanRate;
 
         if (ruinState.scanProgress >= 1) {
           ruinState.scanned = true;
@@ -80,7 +82,8 @@ export default class RuinSystem {
 
         // Draw scan overlay
         this._drawScanOverlay(ruinState, time);
-        this.promptText.setText(`扫描中... ${Math.round(ruinState.scanProgress * 100)}%`);
+        const insertingHint = ship.inserting ? ' (入轨中...)' : '';
+        this.promptText.setText(`扫描中... ${Math.round(ruinState.scanProgress * 100)}%${insertingHint}`);
       } else if (ruinState && ruinState.scanned) {
         this.promptText.setText('遗迹已解析 — [SPACE] 离开轨道');
       }

@@ -1,22 +1,11 @@
-import { GRAVITY_G, GRAVITY_MIN_DIST, WORLD_SIZE } from '../core/Constants.js';
+import { GRAVITY_G, GRAVITY_MIN_DIST } from '../core/Constants.js';
+import { wrapDelta, wrapNear } from '../core/MathUtils.js';
 import EventBus from '../core/EventBus.js';
 
 /**
  * GravityPhysics — N-body gravitational simulation.
  * Supports multiple orbital rings, smooth orbital insertion, and torus world wrapping.
  */
-
-// Wrap delta to shortest path on a torus of size W
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
-
-// Wrap coord to be nearest to ref on torus
-function wrapNear(coord, ref) {
-  return ref + wrapDelta(coord - ref);
-}
 export default class GravityPhysics {
   constructor() {
     this.bodies = [];

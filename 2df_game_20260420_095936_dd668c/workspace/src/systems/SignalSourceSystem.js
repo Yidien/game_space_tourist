@@ -2,14 +2,9 @@ import EventBus from '../core/EventBus.js';
 import GameState from '../core/GameState.js';
 import {
   SIGNAL_SOURCE_COUNT, SIGNAL_SOURCE_REFRESH, SIGNAL_SCAN_TIME,
-  SIGNAL_REWARD, WORLD_SIZE, RETROFIT_TYPES,
+  SIGNAL_REWARD, RETROFIT_TYPES, EVENTS,
 } from '../core/Constants.js';
-
-function wrapDelta(d) {
-  const W = WORLD_SIZE;
-  d = ((d % W) + W) % W;
-  return d > W / 2 ? d - W : d;
-}
+import { wrapDelta, randomPosAvoidBodies } from '../core/MathUtils.js';
 
 /**
  * SignalSourceSystem — 遗迹信号源（完全虚拟，不碰 physics.bodies）
@@ -47,7 +42,7 @@ export default class SignalSourceSystem {
     this._hudText.setScrollFactor(0).setDepth(100).setAlpha(0);
 
     // 装备探针时初始化
-    EventBus.on('retrofit:changed', () => {
+    this._unsubRetrofit = EventBus.on('retrofit:changed', () => {
       this._initialized = false;
       this.signalSources = [];
       this._scanning = false;
@@ -59,7 +54,7 @@ export default class SignalSourceSystem {
     });
 
     // 切换星域时重新生成信号源（当前星域专用）
-    EventBus.on('region:changed', () => {
+    this._unsubRegion = EventBus.on('region:changed', () => {
       this._initialized = false;
       this.signalSources = [];
       this._scanning = false;
@@ -78,24 +73,29 @@ export default class SignalSourceSystem {
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
 
     const bodies = this.physics.bodies;
-    const W = WORLD_SIZE;
+    const minSourceDist = 100; // Minimum distance between signal sources
 
     for (let i = 0; i < SIGNAL_SOURCE_COUNT; i++) {
-      let x, y, valid, attempts = 0;
+      let pos;
+      let valid = false;
+      let attempts = 0;
       do {
-        x = (Math.random() - 0.5) * W * 0.8;
-        y = (Math.random() - 0.5) * W * 0.8;
+        pos = randomPosAvoidBodies(bodies, 150, 0.8);
         valid = true;
-        for (const body of bodies) {
-          const dx = wrapDelta(body.x - x);
-          const dy = wrapDelta(body.y - y);
-          if (dx * dx + dy * dy < 150 * 150) { valid = false; break; }
+        // Check distance from other signal sources
+        for (const existing of this.signalSources) {
+          const dx = existing.x - pos.x;
+          const dy = existing.y - pos.y;
+          if (dx * dx + dy * dy < minSourceDist * minSourceDist) {
+            valid = false;
+            break;
+          }
         }
         attempts++;
-      } while (!valid && attempts < 50);
+      } while (!valid && attempts < 30);
 
       this.signalSources.push({
-        x, y, active: true, scanned: false, scanProgress: 0,
+        x: pos.x, y: pos.y, active: true, scanned: false, scanProgress: 0,
         pulsePhase: Math.random() * Math.PI * 2,
       });
     }
@@ -109,27 +109,33 @@ export default class SignalSourceSystem {
     }
 
     const bodies = this.physics.bodies;
-    const W = WORLD_SIZE;
+    const minSourceDist = 100;
+    const placed = []; // Track positions of already-placed sources
 
     for (const src of this.signalSources) {
-      let x, y, valid, attempts = 0;
+      let pos;
+      let valid = false;
+      let attempts = 0;
       do {
-        x = (Math.random() - 0.5) * W * 0.8;
-        y = (Math.random() - 0.5) * W * 0.8;
+        pos = randomPosAvoidBodies(bodies, 150, 0.8);
         valid = true;
-        for (const body of bodies) {
-          const dx = wrapDelta(body.x - x);
-          const dy = wrapDelta(body.y - y);
-          if (dx * dx + dy * dy < 150 * 150) { valid = false; break; }
+        for (const p of placed) {
+          const dx = p.x - pos.x;
+          const dy = p.y - pos.y;
+          if (dx * dx + dy * dy < minSourceDist * minSourceDist) {
+            valid = false;
+            break;
+          }
         }
         attempts++;
-      } while (!valid && attempts < 50);
+      } while (!valid && attempts < 30);
 
-      src.x = x;
-      src.y = y;
+      src.x = pos.x;
+      src.y = pos.y;
       src.active = true;
       src.scanned = false;
       src.scanProgress = 0;
+      placed.push(pos);
     }
     this.refreshTimer = SIGNAL_SOURCE_REFRESH;
   }
@@ -184,6 +190,7 @@ export default class SignalSourceSystem {
           this._scanning = true;
           this._scanProgress = 0;
           this._scanTargetIndex = i;
+          EventBus.emit('signal:detect');
           EventBus.emit('signal:scanStart');
         }
         this._scanProgress += dt;
@@ -251,6 +258,8 @@ export default class SignalSourceSystem {
   }
 
   destroy() {
+    if (this._unsubRetrofit) this._unsubRetrofit();
+    if (this._unsubRegion) this._unsubRegion();
     this._arrowGfx.destroy();
     this._pulseGfx.destroy();
     this._scanGfx.destroy();
