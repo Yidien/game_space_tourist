@@ -104,11 +104,10 @@ export default class GameScene extends Phaser.Scene {
       this, this.physics_engine, this.retrofitSystem, this.cargoOrderSystem
     );
 
-    // ESC 键由 GameScene 统一监听
-    this.input.keyboard.on('keydown-ESC', () => {
+    // Q 键退出空间站（避免与浏览器 ESC 全屏冲突）
+    this.input.keyboard.on('keydown-Q', () => {
       if (this.spaceStationSystem && this.spaceStationSystem.isOpen()) {
         this.spaceStationSystem.handleEsc();
-        // 只在真正退出空间站时才取消暂停（menuLevel 回到 0 但菜单仍开着不算退出）
         if (!this.spaceStationSystem.isOpen()) {
           GameState.isPaused = false;
         }

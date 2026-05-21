@@ -8,7 +8,7 @@ import AudioManager from '../audio/AudioManager.js';
  * SpaceStationSystem — 空间站停靠、两级菜单
  * 一级菜单：改装 / 接受订单 / 升级
  * 二级菜单：对应子菜单
- * ESC 返回上级，一级 ESC 离开空间站
+ * Q 返回上级，一级 Q 离开空间站
  */
 export default class SpaceStationSystem {
   constructor(scene, physics, retrofitSystem, cargoOrderSystem) {
@@ -111,7 +111,7 @@ export default class SpaceStationSystem {
         try { this._buildMainMenu(); this._refreshMenu(); } catch (e2) {}
       }
     });
-    // ESC 由 GameScene 通过 Phaser 事件统一监听，调用 handleEsc()
+    // Q 键由 GameScene 通过 Phaser 事件统一监听，调用 handleEsc()
   }
 
   /**
@@ -519,7 +519,7 @@ export default class SpaceStationSystem {
     } else {
       this._hintText.setText('');
     }
-    this._opHintText.setText(this._menuLevel > 0 ? '↑↓选择  Enter确认  ESC返回' : '↑↓选择  Enter确认  ESC离开');
+    this._opHintText.setText(this._menuLevel > 0 ? '↑↓选择  Enter确认  Q返回' : '↑↓选择  Enter确认  Q离开');
     this._hintText.setVisible(true);
     this._opHintText.setVisible(true);
   }
